@@ -1,0 +1,3 @@
+Noto Sans CJK is licensed under the SIL Open Font License, Version 1.1.
+Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+The full license text is published at https://scripts.sil.org/OFL

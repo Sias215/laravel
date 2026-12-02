@@ -1,0 +1,34 @@
+<?php
+
+use App\Http\Controllers\Admin\ArrearsController;
+use App\Http\Controllers\Admin\AuthController;
+use App\Http\Controllers\Admin\BillController;
+use App\Http\Controllers\Admin\BuildingController;
+use App\Http\Controllers\Admin\FeeStandardController;
+use App\Http\Controllers\Admin\HouseController;
+use App\Http\Controllers\Admin\PaymentController;
+use App\Support\ApiResponse;
+use Illuminate\Support\Facades\Route;
+
+Route::post('/admin/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+
+Route::middleware('admin.jwt')->group(function () {
+    Route::get('/admin/me', [AuthController::class, 'me']);
+    Route::post('/admin/logout', [AuthController::class, 'logout']);
+
+    Route::apiResource('admin/buildings', BuildingController::class);
+    Route::apiResource('admin/houses', HouseController::class);
+    Route::apiResource('admin/fee-standards', FeeStandardController::class)
+        ->missing(fn () => ApiResponse::error('收费标准不存在', 404));
+
+    Route::post('admin/bills/generate-year', [BillController::class, 'generateYear']);
+    Route::get('admin/bills/arrears', [ArrearsController::class, 'index']);
+    Route::get('admin/bills/arrears/export', [ArrearsController::class, 'export']);
+    Route::get('admin/houses/{house}/unpaid-bills', [BillController::class, 'unpaid'])
+        ->missing(fn () => ApiResponse::error('房屋不存在', 404));
+
+    Route::post('admin/payments', [PaymentController::class, 'store']);
+    Route::get('admin/payments/{payment}/receipt', [PaymentController::class, 'receipt'])
+        ->name('admin.payments.receipt')
+        ->missing(fn () => ApiResponse::error('缴费记录不存在', 404));
+});

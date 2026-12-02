@@ -1,0 +1,34 @@
+@extends('admin.app')
+
+@section('title', '工作台')
+@section('page', 'home')
+
+@section('content')
+    <header class="mb-6">
+        <h1 class="text-2xl font-bold tracking-tight text-gray-950">工作台</h1>
+        <p class="mt-1 text-sm text-gray-500">从这里进入楼栋、收费、账单和缴费。</p>
+    </header>
+    <div class="fi-notice-ok" id="notice" style="display:none"></div>
+    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <a class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-600/40" href="/admin/buildings">
+            <strong class="block text-base font-semibold text-gray-950">楼栋房屋</strong>
+            <span class="mt-2 block text-sm leading-6 text-gray-500">维护楼栋、房屋、业主和建筑面积。</span>
+        </a>
+        <a class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-600/40" href="/admin/fee-standards">
+            <strong class="block text-base font-semibold text-gray-950">收费标准</strong>
+            <span class="mt-2 block text-sm leading-6 text-gray-500">设置物业费、垃圾费等计费方式。</span>
+        </a>
+        <a class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-600/40" href="/admin/bills">
+            <strong class="block text-base font-semibold text-gray-950">全年账单</strong>
+            <span class="mt-2 block text-sm leading-6 text-gray-500">按年份和收费标准给有效房屋生成 12 个月账单。</span>
+        </a>
+        <a class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-600/40" href="/admin/payments">
+            <strong class="block text-base font-semibold text-gray-950">缴费</strong>
+            <span class="mt-2 block text-sm leading-6 text-gray-500">搜索房屋，勾选未缴费账单并开具收据。</span>
+        </a>
+        <a class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-600/40" href="/admin/arrears">
+            <strong class="block text-base font-semibold text-gray-950">欠费查询</strong>
+            <span class="mt-2 block text-sm leading-6 text-gray-500">按年月、楼栋和费用类型筛选，并可导出 Excel。</span>
+        </a>
+    </div>
+@endsection

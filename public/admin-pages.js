@@ -1,0 +1,486 @@
+(function () {
+    const { esc, request, fetchAll, download, notify, cents } = window.Admin;
+
+    const feeTypes = { property: '物业费', garbage: '垃圾费', parking: '停车费', other: '其他' };
+    const chargeMethods = { area: '按面积', fixed: '固定金额', quantity: '按数量' };
+    const payMethods = { cash: '现金', wechat: '微信', alipay: '支付宝', bank: '银行转账', other: '其他' };
+
+    function statusText(status) {
+        const enabled = Number(status) === 1;
+        return `<span class="${enabled ? 'fi-badge-success' : 'fi-badge-gray'}">${enabled ? '启用' : '停用'}</span>`;
+    }
+
+    function yesNo(value) {
+        return `<span class="${value ? 'fi-badge-success' : 'fi-badge-gray'}">${value ? '是' : '否'}</span>`;
+    }
+
+    function emptyRow(cols, text) {
+        return `<tr><td class="fi-empty" colspan="${cols}">${text}</td></tr>`;
+    }
+
+    function actions(editAttr, editId, deleteAttr, deleteId) {
+        return `<div class="flex justify-end gap-2">
+            <button type="button" class="fi-btn fi-btn-gray" ${editAttr}="${editId}">编辑</button>
+            <button type="button" class="fi-btn fi-btn-danger" ${deleteAttr}="${deleteId}">删除</button>
+        </div>`;
+    }
+
+    function formData(form) {
+        return Object.fromEntries(new FormData(form).entries());
+    }
+
+    function pager(element, pagination, load) {
+        element.innerHTML = '';
+        const info = document.createElement('span');
+        info.textContent = '第 ' + pagination.current_page + ' / ' + pagination.last_page + ' 页，共 ' + pagination.total + ' 条';
+        const prev = document.createElement('button');
+        prev.type = 'button';
+        prev.className = 'fi-btn fi-btn-gray';
+        prev.textContent = '上一页';
+        prev.disabled = pagination.current_page <= 1;
+        prev.addEventListener('click', () => load(pagination.current_page - 1));
+        const next = document.createElement('button');
+        next.type = 'button';
+        next.className = 'fi-btn fi-btn-gray';
+        next.textContent = '下一页';
+        next.disabled = pagination.current_page >= pagination.last_page;
+        next.addEventListener('click', () => load(pagination.current_page + 1));
+        element.className = 'flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 px-4 py-3 text-sm text-gray-500';
+        element.append(prev, info, next);
+    }
+
+    let reloadHouses = async () => {};
+
+    async function buildings() {
+        const table = document.querySelector('#building-table tbody');
+        const pagerBox = document.getElementById('building-pager');
+        const form = document.getElementById('building-form');
+        let page = 1;
+
+        async function load(nextPage) {
+            page = nextPage || page;
+            const keyword = document.getElementById('building-keyword').value.trim();
+            const payload = await request('/api/admin/buildings?per_page=8&page=' + page + '&keyword=' + encodeURIComponent(keyword));
+            table.innerHTML = payload.data.list.map((item) => `
+                <tr>
+                    <td>${esc(item.name)}</td>
+                    <td>${esc(item.total_floors)}</td>
+                    <td>${statusText(item.status)}</td>
+                    <td>${actions('data-edit-building', item.id, 'data-delete-building', item.id)}</td>
+                </tr>
+            `).join('') || emptyRow(4, '还没有楼栋');
+            table.querySelectorAll('[data-edit-building]').forEach((button) => {
+                button.addEventListener('click', () => {
+                    const item = payload.data.list.find((row) => String(row.id) === button.dataset.editBuilding);
+                    form.id.value = item.id;
+                    form.name.value = item.name;
+                    form.total_floors.value = item.total_floors;
+                    form.remark.value = item.remark || '';
+                    form.status.value = item.status;
+                    document.getElementById('building-submit').textContent = '保存楼栋';
+                });
+            });
+            table.querySelectorAll('[data-delete-building]').forEach((button) => {
+                button.addEventListener('click', async () => {
+                    if (!window.confirm('删除这个楼栋？')) return;
+                    try {
+                        await request('/api/admin/buildings/' + button.dataset.deleteBuilding, { method: 'DELETE' });
+                        notify('楼栋已删除');
+                        await load(page);
+                        await reloadHouses(1);
+                    } catch (error) {
+                        notify(error.message, true);
+                    }
+                });
+            });
+            pager(pagerBox, payload.data.pagination, load);
+        }
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const body = formData(form);
+            body.total_floors = Number(body.total_floors);
+            body.status = Number(body.status);
+            const id = body.id;
+            delete body.id;
+            try {
+                await request('/api/admin/buildings' + (id ? '/' + id : ''), {
+                    method: id ? 'PUT' : 'POST',
+                    body: JSON.stringify(body),
+                });
+                form.reset();
+                form.id.value = '';
+                form.status.value = '1';
+                document.getElementById('building-submit').textContent = '新增楼栋';
+                notify(id ? '楼栋已更新' : '楼栋已新增');
+                await load(1);
+                await fillBuildingOptions();
+            } catch (error) {
+                notify(error.message, true);
+            }
+        });
+
+        document.getElementById('building-search').addEventListener('click', () => load(1));
+        await load(1);
+        await houses();
+    }
+
+    async function fillBuildingOptions() {
+        const buildings = await fetchAll('/api/admin/buildings');
+        document.querySelectorAll('[data-building-options]').forEach((select) => {
+            const current = select.value;
+            const placeholder = select.dataset.placeholder || '全部楼栋';
+            select.innerHTML = `<option value="">${esc(placeholder)}</option>` + buildings.map((item) => `<option value="${item.id}">${esc(item.name)}</option>`).join('');
+            select.value = current;
+        });
+        return buildings;
+    }
+
+    async function houses() {
+        const table = document.querySelector('#house-table tbody');
+        const pagerBox = document.getElementById('house-pager');
+        const form = document.getElementById('house-form');
+        let page = 1;
+        await fillBuildingOptions();
+
+        async function load(nextPage) {
+            page = nextPage || page;
+            const params = new URLSearchParams({
+                per_page: '8',
+                page: String(page),
+                building_id: document.getElementById('house-building-filter').value,
+                room_number: document.getElementById('house-room-filter').value.trim(),
+                owner_name: document.getElementById('house-owner-filter').value.trim(),
+            });
+            const payload = await request('/api/admin/houses?' + params.toString());
+            table.innerHTML = payload.data.list.map((item) => `
+                <tr>
+                    <td>${esc(item.building ? item.building.name : '')}</td>
+                    <td>${esc(item.unit)} ${esc(item.room_number)}</td>
+                    <td>${esc(item.owner_name || '—')}</td>
+                    <td>${esc(item.area)}</td>
+                    <td>${statusText(item.status)}</td>
+                    <td>${actions('data-edit-house', item.id, 'data-delete-house', item.id)}</td>
+                </tr>
+            `).join('') || emptyRow(6, '还没有房屋');
+            table.querySelectorAll('[data-edit-house]').forEach((button) => {
+                button.addEventListener('click', () => {
+                    const item = payload.data.list.find((row) => String(row.id) === button.dataset.editHouse);
+                    form.id.value = item.id;
+                    form.building_id.value = item.building_id;
+                    form.unit.value = item.unit;
+                    form.floor.value = item.floor;
+                    form.room_number.value = item.room_number;
+                    form.area.value = item.area;
+                    form.owner_name.value = item.owner_name || '';
+                    form.owner_phone.value = item.owner_phone || '';
+                    form.house_type.value = item.house_type;
+                    form.status.value = item.status;
+                    document.getElementById('house-submit').textContent = '保存房屋';
+                });
+            });
+            table.querySelectorAll('[data-delete-house]').forEach((button) => {
+                button.addEventListener('click', async () => {
+                    if (!window.confirm('删除这个房屋？')) return;
+                    try {
+                        await request('/api/admin/houses/' + button.dataset.deleteHouse, { method: 'DELETE' });
+                        notify('房屋已删除');
+                        await load(page);
+                    } catch (error) {
+                        notify(error.message, true);
+                    }
+                });
+            });
+            pager(pagerBox, payload.data.pagination, load);
+        }
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const body = formData(form);
+            ['building_id', 'floor', 'status'].forEach((key) => { body[key] = Number(body[key]); });
+            body.area = Number(body.area);
+            const id = body.id;
+            delete body.id;
+            try {
+                await request('/api/admin/houses' + (id ? '/' + id : ''), {
+                    method: id ? 'PUT' : 'POST',
+                    body: JSON.stringify(body),
+                });
+                form.reset();
+                form.id.value = '';
+                form.status.value = '1';
+                document.getElementById('house-submit').textContent = '新增房屋';
+                notify(id ? '房屋已更新' : '房屋已新增');
+                await load(1);
+            } catch (error) {
+                notify(error.message, true);
+            }
+        });
+
+        document.getElementById('house-search').addEventListener('click', () => load(1));
+        reloadHouses = load;
+        await load(1);
+    }
+
+    async function fees() {
+        const table = document.querySelector('#fee-table tbody');
+        const form = document.getElementById('fee-form');
+        const price = document.getElementById('unit-price-field');
+        const fixed = document.getElementById('fixed-amount-field');
+        let page = 1;
+
+        function toggleAmount() {
+            const method = form.charge_method.value;
+            price.hidden = method === 'fixed';
+            fixed.hidden = method !== 'fixed';
+        }
+
+        async function load(nextPage) {
+            page = nextPage || page;
+            const keyword = document.getElementById('fee-keyword').value.trim();
+            const payload = await request('/api/admin/fee-standards?per_page=8&page=' + page + '&keyword=' + encodeURIComponent(keyword));
+            table.innerHTML = payload.data.list.map((item) => `
+                <tr>
+                    <td>${esc(item.name)}</td>
+                    <td>${esc(feeTypes[item.type] || item.type)}</td>
+                    <td>${esc(chargeMethods[item.charge_method] || item.charge_method)}</td>
+                    <td>${esc(item.charge_method === 'fixed' ? item.fixed_amount : item.unit_price)}</td>
+                    <td>${yesNo(item.is_default)}</td>
+                    <td>${statusText(item.status)}</td>
+                    <td>${actions('data-edit-fee', item.id, 'data-delete-fee', item.id)}</td>
+                </tr>
+            `).join('') || emptyRow(7, '还没有收费标准');
+            table.querySelectorAll('[data-edit-fee]').forEach((button) => {
+                button.addEventListener('click', () => {
+                    const item = payload.data.list.find((row) => String(row.id) === button.dataset.editFee);
+                    form.id.value = item.id;
+                    form.name.value = item.name;
+                    form.type.value = item.type;
+                    form.charge_method.value = item.charge_method;
+                    form.unit_price.value = item.unit_price || '';
+                    form.fixed_amount.value = item.fixed_amount || '';
+                    form.effective_date.value = item.effective_date || '';
+                    form.expire_date.value = item.expire_date || '';
+                    form.is_default.checked = Boolean(item.is_default);
+                    form.status.value = item.status;
+                    toggleAmount();
+                    document.getElementById('fee-submit').textContent = '保存标准';
+                });
+            });
+            table.querySelectorAll('[data-delete-fee]').forEach((button) => {
+                button.addEventListener('click', async () => {
+                    if (!window.confirm('删除这个收费标准？')) return;
+                    try {
+                        await request('/api/admin/fee-standards/' + button.dataset.deleteFee, { method: 'DELETE' });
+                        notify('收费标准已删除');
+                        await load(page);
+                    } catch (error) {
+                        notify(error.message, true);
+                    }
+                });
+            });
+            pager(document.getElementById('fee-pager'), payload.data.pagination, load);
+        }
+
+        form.charge_method.addEventListener('change', toggleAmount);
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const body = {
+                name: form.name.value.trim(),
+                type: form.type.value,
+                charge_method: form.charge_method.value,
+                unit_price: form.charge_method.value === 'fixed' ? null : Number(form.unit_price.value),
+                fixed_amount: form.charge_method.value === 'fixed' ? Number(form.fixed_amount.value) : null,
+                effective_date: form.effective_date.value,
+                expire_date: form.expire_date.value || null,
+                is_default: form.is_default.checked,
+                status: Number(form.status.value),
+            };
+            const id = form.id.value;
+            try {
+                await request('/api/admin/fee-standards' + (id ? '/' + id : ''), {
+                    method: id ? 'PUT' : 'POST',
+                    body: JSON.stringify(body),
+                });
+                form.reset();
+                form.id.value = '';
+                form.status.value = '1';
+                toggleAmount();
+                document.getElementById('fee-submit').textContent = '新增标准';
+                notify(id ? '收费标准已更新' : '收费标准已新增');
+                await load(1);
+            } catch (error) {
+                notify(error.message, true);
+            }
+        });
+
+        document.getElementById('fee-search').addEventListener('click', () => load(1));
+        toggleAmount();
+        await load(1);
+    }
+
+    async function bills() {
+        const list = document.getElementById('standard-checks');
+        const standards = (await fetchAll('/api/admin/fee-standards')).filter((item) => Number(item.status) === 1);
+        list.innerHTML = standards.map((item) => `
+            <label class="fi-check"><input type="checkbox" value="${item.id}"> ${esc(item.name)} · ${esc(feeTypes[item.type] || item.type)} · ${esc(chargeMethods[item.charge_method] || item.charge_method)}</label>
+        `).join('') || '<p class="text-sm text-gray-500">没有启用的收费标准</p>';
+
+        document.getElementById('bill-form').addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const ids = [...list.querySelectorAll('input:checked')].map((input) => Number(input.value));
+            try {
+                const payload = await request('/api/admin/bills/generate-year', {
+                    method: 'POST',
+                    body: JSON.stringify({ year: Number(document.getElementById('bill-year').value), fee_standard_ids: ids }),
+                });
+                const data = payload.data;
+                notify(`已生成 ${data.created} 条，跳过 ${data.skipped} 条，涉及 ${data.house_count} 套有效房屋`);
+            } catch (error) {
+                notify(error.message, true);
+            }
+        });
+    }
+
+    async function payments() {
+        const results = document.getElementById('house-results');
+        const billsBox = document.getElementById('unpaid-bills');
+        const amount = document.getElementById('pay-amount');
+        let houseId = null;
+
+        function refreshAmount() {
+            const total = [...billsBox.querySelectorAll('input:checked')].reduce((sum, input) => sum + cents(input.dataset.amount), 0);
+            amount.value = (total / 100).toFixed(2);
+        }
+
+        async function loadBills(id) {
+            houseId = id;
+            const payload = await request('/api/admin/houses/' + id + '/unpaid-bills');
+            const rows = payload.data.list || [];
+            billsBox.innerHTML = rows.map((item) => `
+                <label class="fi-check">
+                    <input type="checkbox" class="bill-check" value="${item.id}" data-amount="${esc(item.amount)}" checked>
+                    ${esc(item.year)}年${esc(item.month)}月 ${esc(item.fee_standard ? item.fee_standard.name : '')} · ${esc(item.amount)} 元 · 截止 ${esc(item.due_date)}
+                </label>
+            `).join('') || '<p class="text-sm text-gray-500">这套房屋没有未缴费账单</p>';
+            billsBox.querySelectorAll('input').forEach((input) => input.addEventListener('change', refreshAmount));
+            refreshAmount();
+        }
+
+        document.getElementById('house-find').addEventListener('click', async () => {
+            const params = new URLSearchParams({
+                per_page: '20',
+                building: document.getElementById('pay-building').value.trim(),
+                room_number: document.getElementById('pay-room').value.trim(),
+                owner_name: document.getElementById('pay-owner').value.trim(),
+            });
+            try {
+                const payload = await request('/api/admin/houses?' + params.toString());
+                results.innerHTML = '';
+                if (!payload.data.list.length) {
+                    results.className = 'text-sm text-gray-500';
+                    results.textContent = '没有找到房屋';
+                    return;
+                }
+                results.className = 'grid gap-2';
+                payload.data.list.forEach((item) => {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'house-result';
+                    button.textContent = `${item.building ? item.building.name : ''} ${item.unit} ${item.room_number} ${item.owner_name || ''}`.trim();
+                    button.addEventListener('click', async () => {
+                        results.querySelectorAll('.house-result').forEach((node) => node.classList.remove('active'));
+                        button.classList.add('active');
+                        try {
+                            await loadBills(item.id);
+                        } catch (error) {
+                            notify(error.message, true);
+                        }
+                    });
+                    results.appendChild(button);
+                });
+            } catch (error) {
+                notify(error.message, true);
+            }
+        });
+
+        document.getElementById('pay-form').addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const ids = [...billsBox.querySelectorAll('input:checked')].map((input) => Number(input.value));
+            if (!houseId || !ids.length) {
+                notify('请先选择房屋和未缴费账单', true);
+                return;
+            }
+            try {
+                const payload = await request('/api/admin/payments', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        bill_ids: ids,
+                        amount: Number(amount.value),
+                        payment_method: document.getElementById('pay-method').value,
+                        remark: document.getElementById('pay-remark').value.trim() || null,
+                    }),
+                });
+                notify('缴费成功，收据编号 ' + payload.data.receipt_no);
+                const receipt = document.getElementById('receipt-download');
+                receipt.hidden = false;
+                receipt.onclick = async () => {
+                    try {
+                        await download(payload.data.receipt_url, payload.data.receipt_no + '.pdf');
+                    } catch (error) {
+                        notify(error.message, true);
+                    }
+                };
+                await loadBills(houseId);
+            } catch (error) {
+                notify(error.message, true);
+            }
+        });
+    }
+
+    async function arrears() {
+        await fillBuildingOptions();
+        const table = document.querySelector('#arrears-table tbody');
+        let page = 1;
+
+        function params(nextPage) {
+            return new URLSearchParams({
+                page: String(nextPage || page),
+                per_page: '10',
+                year: document.getElementById('arrears-year').value,
+                month: document.getElementById('arrears-month').value,
+                building_id: document.getElementById('arrears-building').value,
+                type: document.getElementById('arrears-type').value,
+                unpaid_only: document.getElementById('arrears-unpaid').checked ? '1' : '0',
+            });
+        }
+
+        async function load(nextPage) {
+            page = nextPage || page;
+            const payload = await request('/api/admin/bills/arrears?' + params(page).toString());
+            table.innerHTML = payload.data.list.map((item) => `
+                <tr>
+                    <td>${esc(item.house_label)}</td>
+                    <td>${esc(item.owner_name || '—')}</td>
+                    <td>${esc(item.fee_name)}</td>
+                    <td>${esc(item.amount)}</td>
+                    <td>${esc(item.due_date)}</td>
+                    <td>${esc(item.overdue_days)}</td>
+                </tr>
+            `).join('') || emptyRow(6, '没有符合条件的记录');
+            pager(document.getElementById('arrears-pager'), payload.data.pagination, load);
+        }
+
+        document.getElementById('arrears-search').addEventListener('click', () => load(1).catch((error) => notify(error.message, true)));
+        document.getElementById('arrears-export').addEventListener('click', async () => {
+            try {
+                await download('/api/admin/bills/arrears/export?' + params(page).toString(), '欠费查询.xlsx');
+            } catch (error) {
+                notify(error.message, true);
+            }
+        });
+        await load(1);
+    }
+
+    window.AdminPages = { buildings, fees, bills, payments, arrears };
+})();

@@ -1,0 +1,124 @@
+@import "tailwindcss";
+
+@source "../views/admin";
+@source "../../public/admin.js";
+@source "../../public/admin-pages.js";
+
+@theme {
+    --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+    --color-primary-50: oklch(0.987 0.022 95.277);
+    --color-primary-100: oklch(0.962 0.059 95.617);
+    --color-primary-200: oklch(0.924 0.12 95.746);
+    --color-primary-300: oklch(0.879 0.169 91.605);
+    --color-primary-400: oklch(0.828 0.189 84.429);
+    --color-primary-500: oklch(0.769 0.188 70.08);
+    --color-primary-600: oklch(0.666 0.179 58.318);
+    --color-primary-700: oklch(0.555 0.163 48.998);
+    --color-primary-800: oklch(0.473 0.137 46.201);
+    --color-primary-900: oklch(0.414 0.112 45.904);
+    --color-primary-950: oklch(0.279 0.077 45.635);
+    --color-success-50: oklch(0.982 0.018 155.826);
+    --color-success-600: oklch(0.627 0.194 149.214);
+    --color-success-700: oklch(0.527 0.154 150.069);
+    --color-danger-50: oklch(0.971 0.013 17.38);
+    --color-danger-600: oklch(0.577 0.245 27.325);
+    --color-danger-700: oklch(0.505 0.213 27.518);
+}
+
+@layer components {
+    .fi-input {
+        @apply block w-full rounded-lg border-0 bg-white px-3 py-1.5 text-sm leading-6 text-gray-950 shadow-sm ring-1 ring-inset ring-gray-950/10 outline-none transition duration-75 placeholder:text-gray-400 read-only:bg-gray-50 read-only:text-gray-500 focus:ring-2 focus:ring-inset focus:ring-primary-600 disabled:bg-gray-50 disabled:text-gray-500;
+    }
+
+    .fi-label {
+        @apply grid gap-y-2 text-sm font-medium text-gray-950;
+    }
+
+    .fi-btn {
+        @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold shadow-sm outline-none transition duration-75 focus-visible:ring-2 disabled:cursor-not-allowed disabled:opacity-70;
+    }
+
+    .fi-btn-primary {
+        @apply bg-primary-600 text-white hover:bg-primary-500 focus-visible:ring-primary-500/40;
+    }
+
+    .fi-btn-gray {
+        @apply bg-white text-gray-950 ring-1 ring-gray-950/10 hover:bg-gray-50 focus-visible:ring-gray-400/40;
+    }
+
+    .fi-btn-danger {
+        @apply bg-white text-danger-600 ring-1 ring-danger-600/20 hover:bg-danger-50 focus-visible:ring-danger-600/30;
+    }
+
+    .fi-section {
+        @apply overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5;
+    }
+
+    .fi-section-header {
+        @apply flex flex-col gap-4 border-b border-gray-200 px-6 py-4 sm:flex-row sm:items-center sm:justify-between;
+    }
+
+    .fi-section-header h2 {
+        @apply text-base font-semibold leading-6 text-gray-950;
+    }
+
+    .fi-ta th {
+        @apply px-3 py-3.5 text-start text-sm font-semibold whitespace-nowrap text-gray-950;
+    }
+
+    .fi-ta td {
+        @apply px-3 py-4 text-sm text-gray-950;
+    }
+
+    .fi-badge-success {
+        @apply inline-flex items-center rounded-md bg-success-50 px-2 py-1 text-xs font-medium text-success-700 ring-1 ring-inset ring-success-600/20;
+    }
+
+    .fi-badge-gray {
+        @apply inline-flex items-center rounded-md bg-gray-50 px-2 py-1 text-xs font-medium text-gray-600 ring-1 ring-inset ring-gray-500/10;
+    }
+
+    .fi-sidebar-item {
+        @apply flex items-center gap-x-3 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap text-gray-700 outline-none transition hover:bg-gray-50 hover:text-gray-950;
+    }
+
+    .fi-sidebar-item.active {
+        @apply bg-gray-50 font-semibold text-primary-600;
+    }
+
+    .fi-sidebar-item svg {
+        @apply size-5 shrink-0 text-gray-400;
+    }
+
+    .fi-sidebar-item.active svg {
+        @apply text-primary-600;
+    }
+
+    .fi-check {
+        @apply flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-gray-950 ring-1 ring-gray-950/10;
+    }
+
+    .fi-check input {
+        @apply size-4 shrink-0 rounded border-gray-300 text-primary-600 accent-primary-600;
+    }
+
+    .fi-notice-ok {
+        @apply mb-6 rounded-lg bg-success-50 px-4 py-3 text-sm font-medium text-success-700 ring-1 ring-success-600/20;
+    }
+
+    .fi-notice-error {
+        @apply mb-6 rounded-lg bg-danger-50 px-4 py-3 text-sm font-medium text-danger-600 ring-1 ring-danger-600/20;
+    }
+
+    .house-result {
+        @apply flex w-full items-center rounded-lg bg-white px-3 py-2 text-start text-sm font-medium text-gray-950 shadow-sm ring-1 ring-gray-950/10 hover:bg-gray-50;
+    }
+
+    .house-result.active {
+        @apply bg-primary-50 ring-2 ring-primary-600;
+    }
+
+    .fi-empty {
+        @apply px-3 py-8 text-center text-sm text-gray-500;
+    }
+}

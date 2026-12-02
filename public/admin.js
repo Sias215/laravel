@@ -1,0 +1,126 @@
+(function () {
+    const tokenKey = 'admin_token';
+
+    function esc(value) {
+        return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;',
+        }[char]));
+    }
+
+    async function request(url, options = {}) {
+        const headers = Object.assign({
+            Accept: 'application/json',
+            Authorization: 'Bearer ' + localStorage.getItem(tokenKey),
+        }, options.body ? { 'Content-Type': 'application/json' } : {}, options.headers || {});
+        const response = await fetch(url, Object.assign({}, options, { headers }));
+
+        if (response.status === 401) {
+            localStorage.removeItem(tokenKey);
+            window.location.replace('/admin/login');
+            throw new Error('请重新登录');
+        }
+
+        const isJson = (response.headers.get('content-type') || '').includes('application/json');
+        const payload = isJson ? await response.json().catch(() => ({})) : null;
+
+        if (!response.ok) {
+            throw new Error((payload && payload.message) || '请求失败');
+        }
+
+        return payload;
+    }
+
+    async function fetchAll(path) {
+        const rows = [];
+        let page = 1;
+        let lastPage = 1;
+
+        do {
+            const joiner = path.includes('?') ? '&' : '?';
+            const payload = await request(path + joiner + 'per_page=100&page=' + page);
+            rows.push(...(payload.data.list || []));
+            lastPage = payload.data.pagination.last_page || 1;
+            page += 1;
+        } while (page <= lastPage);
+
+        return rows;
+    }
+
+    async function download(url, filename) {
+        const response = await fetch(url, {
+            headers: { Authorization: 'Bearer ' + localStorage.getItem(tokenKey) },
+        });
+
+        if (response.status === 401) {
+            localStorage.removeItem(tokenKey);
+            window.location.replace('/admin/login');
+            return;
+        }
+
+        if (!response.ok) {
+            const payload = await response.json().catch(() => ({}));
+            throw new Error(payload.message || '下载失败');
+        }
+
+        const blob = await response.blob();
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(link.href);
+    }
+
+    function notify(message, isError) {
+        const box = document.getElementById('notice');
+        if (!box) return;
+        box.textContent = message;
+        box.className = isError ? 'fi-notice-error' : 'fi-notice-ok';
+        box.style.display = message ? 'block' : 'none';
+    }
+
+    function cents(value) {
+        return Math.round(Number(value) * 100);
+    }
+
+    window.Admin = { esc, request, fetchAll, download, notify, cents };
+
+    document.addEventListener('DOMContentLoaded', async () => {
+        const app = document.querySelector('.app[data-auth="required"]');
+        if (!app) return;
+        if (!localStorage.getItem(tokenKey)) {
+            window.location.replace('/admin/login');
+            return;
+        }
+
+        document.getElementById('logout-button').addEventListener('click', async () => {
+            await fetch('/api/admin/logout', {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    Authorization: 'Bearer ' + localStorage.getItem(tokenKey),
+                },
+            }).catch(() => {});
+            localStorage.removeItem(tokenKey);
+            window.location.assign('/admin/login');
+        });
+
+        try {
+            const me = await request('/api/admin/me');
+            document.getElementById('admin-name').textContent = me.data.name;
+            const avatar = document.getElementById('admin-avatar');
+            if (avatar && me.data.name) avatar.textContent = String(me.data.name).slice(0, 1);
+            const page = app.dataset.page;
+            if (page && window.AdminPages && window.AdminPages[page]) {
+                await window.AdminPages[page]();
+            }
+        } catch (error) {
+            if (!String(error.message).includes('重新登录')) notify(error.message, true);
+        }
+    });
+})();

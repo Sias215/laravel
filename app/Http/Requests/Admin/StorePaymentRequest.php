@@ -1,0 +1,63 @@
+<?php
+
+namespace App\Http\Requests\Admin;
+
+use App\Models\Payment;
+use App\Support\ApiResponse;
+use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Validation\Rule;
+
+class StorePaymentRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        return [
+            'bill_ids' => ['required', 'array', 'min:1'],
+            'bill_ids.*' => ['integer', 'distinct', 'exists:bills,id'],
+            'amount' => ['required', 'numeric', 'min:0.01', 'max:99999999.99'],
+            'payment_method' => ['required', 'string', Rule::in([
+                Payment::METHOD_CASH,
+                Payment::METHOD_WECHAT,
+                Payment::METHOD_ALIPAY,
+                Payment::METHOD_BANK,
+                Payment::METHOD_OTHER,
+            ])],
+            'remark' => ['nullable', 'string', 'max:255'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'bill_ids.required' => '请选择账单',
+            'bill_ids.array' => '账单格式不正确',
+            'bill_ids.min' => '请选择账单',
+            'bill_ids.*.distinct' => '账单不能重复',
+            'bill_ids.*.exists' => '账单不存在',
+            'amount.required' => '请输入实收金额',
+            'amount.numeric' => '实收金额必须是数字',
+            'amount.min' => '实收金额必须大于 0',
+            'payment_method.required' => '请选择支付方式',
+            'payment_method.in' => '支付方式不正确',
+            'remark.max' => '备注不能超过 255 个字符',
+        ];
+    }
+
+    protected function failedValidation(Validator $validator): void
+    {
+        throw new HttpResponseException(ApiResponse::error($validator->errors()->first()));
+    }
+}

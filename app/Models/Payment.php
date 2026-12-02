@@ -1,0 +1,129 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+
+/*
+CREATE TABLE `payments` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `house_id` bigint unsigned NOT NULL COMMENT '房屋',
+  `admin_id` bigint unsigned DEFAULT NULL COMMENT '经办人',
+  `amount` decimal(12,2) NOT NULL COMMENT '实收金额',
+  `payment_method` varchar(20) NOT NULL COMMENT '支付方式：cash现金 wechat微信 alipay支付宝 bank银行转账 other其他',
+  `paid_at` timestamp NOT NULL COMMENT '缴费时间',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `receipt_no` varchar(32) DEFAULT NULL COMMENT '收据编号',
+  `receipt_path` varchar(255) DEFAULT NULL COMMENT '收据 PDF 相对路径',
+  `created_at` timestamp NULL DEFAULT NULL COMMENT '创建时间',
+  `updated_at` timestamp NULL DEFAULT NULL COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `payments_receipt_no_unique` (`receipt_no`),
+  KEY `payments_admin_id_index` (`admin_id`),
+  KEY `payments_paid_at_index` (`paid_at`),
+  CONSTRAINT `payments_house_id_foreign` FOREIGN KEY (`house_id`) REFERENCES `houses` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='缴费记录';
+
+CREATE TABLE `bill_payment` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `payment_id` bigint unsigned NOT NULL COMMENT '缴费记录',
+  `bill_id` bigint unsigned NOT NULL COMMENT '账单',
+  `amount` decimal(12,2) NOT NULL COMMENT '本账单核销金额',
+  `created_at` timestamp NULL DEFAULT NULL COMMENT '创建时间',
+  `updated_at` timestamp NULL DEFAULT NULL COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `bill_payment_bill_id_unique` (`bill_id`),
+  CONSTRAINT `bill_payment_payment_id_foreign` FOREIGN KEY (`payment_id`) REFERENCES `payments` (`id`),
+  CONSTRAINT `bill_payment_bill_id_foreign` FOREIGN KEY (`bill_id`) REFERENCES `bills` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='缴费与账单';
+*/
+
+class Payment extends Model
+{
+    public const METHOD_CASH = 'cash';
+
+    public const METHOD_WECHAT = 'wechat';
+
+    public const METHOD_ALIPAY = 'alipay';
+
+    public const METHOD_BANK = 'bank';
+
+    public const METHOD_OTHER = 'other';
+
+    protected $table = 'payments';
+
+    /**
+     * @var list<string>
+     */
+    protected $fillable = [
+        'house_id',
+        'admin_id',
+        'amount',
+        'payment_method',
+        'paid_at',
+        'remark',
+        'receipt_no',
+        'receipt_path',
+    ];
+
+    /**
+     * @var list<string>
+     */
+    protected $hidden = [
+        'receipt_path',
+    ];
+
+    /**
+     * @var list<string>
+     */
+    protected $appends = [
+        'receipt_url',
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'house_id' => 'integer',
+            'admin_id' => 'integer',
+            'amount' => 'decimal:2',
+            'paid_at' => 'datetime',
+        ];
+    }
+
+    public function house(): BelongsTo
+    {
+        return $this->belongsTo(House::class);
+    }
+
+    public function admin(): BelongsTo
+    {
+        return $this->belongsTo(Admin::class);
+    }
+
+    public function bills(): BelongsToMany
+    {
+        return $this->belongsToMany(Bill::class)
+            ->withPivot('amount')
+            ->withTimestamps();
+    }
+
+    /**
+     * 登录后下载收据的接口地址。
+     */
+    protected function receiptUrl(): Attribute
+    {
+        return Attribute::get(function (): ?string {
+            if ($this->receipt_no === null) {
+                return null;
+            }
+
+            return route('admin.payments.receipt', $this);
+        });
+    }
+}
