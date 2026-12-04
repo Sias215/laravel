@@ -96,6 +96,6 @@
 @endsection
 
 @section('scripts')
-    <script src="/admin.js"></script>
-    <script src="/admin-pages.js"></script>
+    <script src="/admin.js?v={{ filemtime(public_path('admin.js')) }}"></script>
+    <script src="/admin-pages.js?v={{ filemtime(public_path('admin-pages.js')) }}"></script>
 @endsection

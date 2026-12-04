@@ -135,7 +135,7 @@
             }
         });
 
-        document.getElementById('building-search').addEventListener('click', () => load(1));
+        document.getElementById('building-search').addEventListener('click', () => load(1).catch((error) => notify(error.message, true)));
         await load(1);
     }
 
