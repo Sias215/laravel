@@ -10,8 +10,12 @@ class AdminPageTest extends TestCase
     {
         $this->get('/admin/login')->assertOk()->assertSee('登录');
         $this->get('/admin')->assertOk()->assertSee('工作台');
-        $this->get('/admin/buildings')->assertOk()->assertSee('楼栋 / 房屋');
-        $this->get('/admin/fee-standards')->assertOk()->assertSee('收费标准');
+        $this->get('/admin/buildings')->assertOk()->assertSee('楼栋列表')->assertSee('编辑楼栋')->assertDontSee('楼栋信息');
+        $this->get('/admin/buildings/create')->assertOk()->assertSee('楼栋信息')->assertDontSee('编辑楼栋');
+        $this->get('/admin/houses')->assertOk()->assertSee('房屋列表')->assertSee('编辑房屋')->assertDontSee('房屋信息');
+        $this->get('/admin/houses/create')->assertOk()->assertSee('房屋信息')->assertDontSee('编辑房屋');
+        $this->get('/admin/fee-standards')->assertOk()->assertSee('标准列表')->assertSee('编辑标准')->assertDontSee('标准信息');
+        $this->get('/admin/fee-standards/create')->assertOk()->assertSee('标准信息')->assertDontSee('编辑标准');
         $this->get('/admin/bills')->assertOk()->assertSee('生成全年账单');
         $this->get('/admin/payments')->assertOk()->assertSee('搜索房屋');
         $this->get('/admin/arrears')->assertOk()->assertSee('欠费查询');

@@ -6,17 +6,21 @@
 @section('content')
     <header class="mb-6">
         <h1 class="text-2xl font-bold tracking-tight text-gray-950">工作台</h1>
-        <p class="mt-1 text-sm text-gray-500">从这里进入楼栋、收费、账单和缴费。</p>
+        <p class="mt-1 text-sm text-gray-500">从这里进入楼栋、房屋、收费、账单和缴费。</p>
     </header>
     <div class="fi-notice-ok" id="notice" style="display:none"></div>
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <a class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-600/40" href="/admin/buildings">
-            <strong class="block text-base font-semibold text-gray-950">楼栋房屋</strong>
-            <span class="mt-2 block text-sm leading-6 text-gray-500">维护楼栋、房屋、业主和建筑面积。</span>
+            <strong class="block text-base font-semibold text-gray-950">楼栋列表</strong>
+            <span class="mt-2 block text-sm leading-6 text-gray-500">查看和维护楼栋。新增在单独页面，修改从列表弹框完成。</span>
+        </a>
+        <a class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-600/40" href="/admin/houses">
+            <strong class="block text-base font-semibold text-gray-950">房屋列表</strong>
+            <span class="mt-2 block text-sm leading-6 text-gray-500">查看房屋、业主和建筑面积。新增在单独页面。</span>
         </a>
         <a class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-600/40" href="/admin/fee-standards">
             <strong class="block text-base font-semibold text-gray-950">收费标准</strong>
-            <span class="mt-2 block text-sm leading-6 text-gray-500">设置物业费、垃圾费等计费方式。</span>
+            <span class="mt-2 block text-sm leading-6 text-gray-500">查看物业费、垃圾费等计费方式。新增在单独页面。</span>
         </a>
         <a class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-600/40" href="/admin/bills">
             <strong class="block text-base font-semibold text-gray-950">全年账单</strong>

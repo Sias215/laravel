@@ -49,18 +49,46 @@
         element.append(prev, info, next);
     }
 
-    let reloadHouses = async () => {};
+    function bindModal(dialog) {
+        if (!dialog) return;
+        dialog.querySelectorAll('[data-close-modal]').forEach((button) => {
+            button.addEventListener('click', () => dialog.close());
+        });
+        dialog.addEventListener('click', (event) => {
+            if (event.target === dialog) dialog.close();
+        });
+    }
+
+    function buildingPayload(form) {
+        const body = formData(form);
+        body.total_floors = Number(body.total_floors);
+        body.status = Number(body.status);
+        const id = body.id || '';
+        delete body.id;
+        return { body, id };
+    }
+
+    async function saveBuilding(form) {
+        const { body, id } = buildingPayload(form);
+        await request('/api/admin/buildings' + (id ? '/' + id : ''), {
+            method: id ? 'PUT' : 'POST',
+            body: JSON.stringify(body),
+        });
+        return id;
+    }
 
     async function buildings() {
         const table = document.querySelector('#building-table tbody');
         const pagerBox = document.getElementById('building-pager');
         const form = document.getElementById('building-form');
+        const dialog = document.getElementById('building-modal');
         let page = 1;
+        bindModal(dialog);
 
         async function load(nextPage) {
             page = nextPage || page;
             const keyword = document.getElementById('building-keyword').value.trim();
-            const payload = await request('/api/admin/buildings?per_page=8&page=' + page + '&keyword=' + encodeURIComponent(keyword));
+            const payload = await request('/api/admin/buildings?per_page=15&page=' + page + '&keyword=' + encodeURIComponent(keyword));
             table.innerHTML = payload.data.list.map((item) => `
                 <tr>
                     <td>${esc(item.name)}</td>
@@ -77,7 +105,7 @@
                     form.total_floors.value = item.total_floors;
                     form.remark.value = item.remark || '';
                     form.status.value = item.status;
-                    document.getElementById('building-submit').textContent = '保存楼栋';
+                    dialog.showModal();
                 });
             });
             table.querySelectorAll('[data-delete-building]').forEach((button) => {
@@ -87,7 +115,6 @@
                         await request('/api/admin/buildings/' + button.dataset.deleteBuilding, { method: 'DELETE' });
                         notify('楼栋已删除');
                         await load(page);
-                        await reloadHouses(1);
                     } catch (error) {
                         notify(error.message, true);
                     }
@@ -98,23 +125,11 @@
 
         form.addEventListener('submit', async (event) => {
             event.preventDefault();
-            const body = formData(form);
-            body.total_floors = Number(body.total_floors);
-            body.status = Number(body.status);
-            const id = body.id;
-            delete body.id;
             try {
-                await request('/api/admin/buildings' + (id ? '/' + id : ''), {
-                    method: id ? 'PUT' : 'POST',
-                    body: JSON.stringify(body),
-                });
-                form.reset();
-                form.id.value = '';
-                form.status.value = '1';
-                document.getElementById('building-submit').textContent = '新增楼栋';
-                notify(id ? '楼栋已更新' : '楼栋已新增');
-                await load(1);
-                await fillBuildingOptions();
+                await saveBuilding(form);
+                dialog.close();
+                notify('楼栋已更新');
+                await load(page);
             } catch (error) {
                 notify(error.message, true);
             }
@@ -122,7 +137,20 @@
 
         document.getElementById('building-search').addEventListener('click', () => load(1));
         await load(1);
-        await houses();
+    }
+
+    async function buildingCreate() {
+        const form = document.getElementById('building-form');
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            try {
+                await saveBuilding(form);
+                notify('楼栋已新增');
+                window.location.assign('/admin/buildings');
+            } catch (error) {
+                notify(error.message, true);
+            }
+        });
     }
 
     async function fillBuildingOptions() {
@@ -136,17 +164,37 @@
         return buildings;
     }
 
+    function housePayload(form) {
+        const body = formData(form);
+        ['building_id', 'floor', 'status'].forEach((key) => { body[key] = Number(body[key]); });
+        body.area = Number(body.area);
+        const id = body.id || '';
+        delete body.id;
+        return { body, id };
+    }
+
+    async function saveHouse(form) {
+        const { body, id } = housePayload(form);
+        await request('/api/admin/houses' + (id ? '/' + id : ''), {
+            method: id ? 'PUT' : 'POST',
+            body: JSON.stringify(body),
+        });
+        return id;
+    }
+
     async function houses() {
         const table = document.querySelector('#house-table tbody');
         const pagerBox = document.getElementById('house-pager');
         const form = document.getElementById('house-form');
+        const dialog = document.getElementById('house-modal');
         let page = 1;
+        bindModal(dialog);
         await fillBuildingOptions();
 
         async function load(nextPage) {
             page = nextPage || page;
             const params = new URLSearchParams({
-                per_page: '8',
+                per_page: '15',
                 page: String(page),
                 building_id: document.getElementById('house-building-filter').value,
                 room_number: document.getElementById('house-room-filter').value.trim(),
@@ -176,7 +224,7 @@
                     form.owner_phone.value = item.owner_phone || '';
                     form.house_type.value = item.house_type;
                     form.status.value = item.status;
-                    document.getElementById('house-submit').textContent = '保存房屋';
+                    dialog.showModal();
                 });
             });
             table.querySelectorAll('[data-delete-house]').forEach((button) => {
@@ -196,49 +244,87 @@
 
         form.addEventListener('submit', async (event) => {
             event.preventDefault();
-            const body = formData(form);
-            ['building_id', 'floor', 'status'].forEach((key) => { body[key] = Number(body[key]); });
-            body.area = Number(body.area);
-            const id = body.id;
-            delete body.id;
             try {
-                await request('/api/admin/houses' + (id ? '/' + id : ''), {
-                    method: id ? 'PUT' : 'POST',
-                    body: JSON.stringify(body),
-                });
-                form.reset();
-                form.id.value = '';
-                form.status.value = '1';
-                document.getElementById('house-submit').textContent = '新增房屋';
-                notify(id ? '房屋已更新' : '房屋已新增');
-                await load(1);
+                await saveHouse(form);
+                dialog.close();
+                notify('房屋已更新');
+                await load(page);
             } catch (error) {
                 notify(error.message, true);
             }
         });
 
         document.getElementById('house-search').addEventListener('click', () => load(1));
-        reloadHouses = load;
         await load(1);
+    }
+
+    async function houseCreate() {
+        const form = document.getElementById('house-form');
+        await fillBuildingOptions();
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            try {
+                await saveHouse(form);
+                notify('房屋已新增');
+                window.location.assign('/admin/houses');
+            } catch (error) {
+                notify(error.message, true);
+            }
+        });
+    }
+
+    function bindFeeAmount(form) {
+        const price = form.querySelector('[data-unit-price]');
+        const fixed = form.querySelector('[data-fixed-amount]');
+        function toggle() {
+            const method = form.charge_method.value;
+            price.hidden = method === 'fixed';
+            fixed.hidden = method !== 'fixed';
+        }
+        form.charge_method.addEventListener('change', toggle);
+        toggle();
+        return toggle;
+    }
+
+    function feePayload(form) {
+        const idInput = form.querySelector('[name="id"]');
+        return {
+            id: idInput ? idInput.value : '',
+            body: {
+                name: form.name.value.trim(),
+                type: form.type.value,
+                charge_method: form.charge_method.value,
+                unit_price: form.charge_method.value === 'fixed' ? null : Number(form.unit_price.value),
+                fixed_amount: form.charge_method.value === 'fixed' ? Number(form.fixed_amount.value) : null,
+                effective_date: form.effective_date.value,
+                expire_date: form.expire_date.value || null,
+                is_default: form.is_default.checked,
+                status: Number(form.status.value),
+            },
+        };
+    }
+
+    async function saveFee(form) {
+        const { id, body } = feePayload(form);
+        await request('/api/admin/fee-standards' + (id ? '/' + id : ''), {
+            method: id ? 'PUT' : 'POST',
+            body: JSON.stringify(body),
+        });
+        return id;
     }
 
     async function fees() {
         const table = document.querySelector('#fee-table tbody');
         const form = document.getElementById('fee-form');
-        const price = document.getElementById('unit-price-field');
-        const fixed = document.getElementById('fixed-amount-field');
+        const dialog = document.getElementById('fee-modal');
+        const toggleAmount = bindFeeAmount(form);
         let page = 1;
-
-        function toggleAmount() {
-            const method = form.charge_method.value;
-            price.hidden = method === 'fixed';
-            fixed.hidden = method !== 'fixed';
-        }
+        bindModal(dialog);
 
         async function load(nextPage) {
             page = nextPage || page;
             const keyword = document.getElementById('fee-keyword').value.trim();
-            const payload = await request('/api/admin/fee-standards?per_page=8&page=' + page + '&keyword=' + encodeURIComponent(keyword));
+            const payload = await request('/api/admin/fee-standards?per_page=15&page=' + page + '&keyword=' + encodeURIComponent(keyword));
             table.innerHTML = payload.data.list.map((item) => `
                 <tr>
                     <td>${esc(item.name)}</td>
@@ -264,7 +350,7 @@
                     form.is_default.checked = Boolean(item.is_default);
                     form.status.value = item.status;
                     toggleAmount();
-                    document.getElementById('fee-submit').textContent = '保存标准';
+                    dialog.showModal();
                 });
             });
             table.querySelectorAll('[data-delete-fee]').forEach((button) => {
@@ -282,41 +368,35 @@
             pager(document.getElementById('fee-pager'), payload.data.pagination, load);
         }
 
-        form.charge_method.addEventListener('change', toggleAmount);
         form.addEventListener('submit', async (event) => {
             event.preventDefault();
-            const body = {
-                name: form.name.value.trim(),
-                type: form.type.value,
-                charge_method: form.charge_method.value,
-                unit_price: form.charge_method.value === 'fixed' ? null : Number(form.unit_price.value),
-                fixed_amount: form.charge_method.value === 'fixed' ? Number(form.fixed_amount.value) : null,
-                effective_date: form.effective_date.value,
-                expire_date: form.expire_date.value || null,
-                is_default: form.is_default.checked,
-                status: Number(form.status.value),
-            };
-            const id = form.id.value;
             try {
-                await request('/api/admin/fee-standards' + (id ? '/' + id : ''), {
-                    method: id ? 'PUT' : 'POST',
-                    body: JSON.stringify(body),
-                });
-                form.reset();
-                form.id.value = '';
-                form.status.value = '1';
-                toggleAmount();
-                document.getElementById('fee-submit').textContent = '新增标准';
-                notify(id ? '收费标准已更新' : '收费标准已新增');
-                await load(1);
+                await saveFee(form);
+                dialog.close();
+                notify('收费标准已更新');
+                await load(page);
             } catch (error) {
                 notify(error.message, true);
             }
         });
 
         document.getElementById('fee-search').addEventListener('click', () => load(1));
-        toggleAmount();
         await load(1);
+    }
+
+    async function feeCreate() {
+        const form = document.getElementById('fee-form');
+        bindFeeAmount(form);
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            try {
+                await saveFee(form);
+                notify('收费标准已新增');
+                window.location.assign('/admin/fee-standards');
+            } catch (error) {
+                notify(error.message, true);
+            }
+        });
     }
 
     async function bills() {
@@ -482,5 +562,5 @@
         await load(1);
     }
 
-    window.AdminPages = { buildings, fees, bills, payments, arrears };
+    window.AdminPages = { buildings, buildingCreate, houses, houseCreate, fees, feeCreate, bills, payments, arrears };
 })();

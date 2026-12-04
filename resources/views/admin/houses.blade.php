@@ -1,0 +1,42 @@
+@extends('admin.app')
+
+@section('title', '房屋列表')
+@section('page', 'houses')
+
+@section('content')
+    <header class="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <h1 class="text-2xl font-bold tracking-tight text-gray-950">房屋列表</h1>
+        <a class="fi-btn fi-btn-primary" href="/admin/houses/create">新增房屋</a>
+    </header>
+    <div class="fi-notice-ok" id="notice" style="display:none"></div>
+    <section class="fi-section">
+        <div class="fi-section-header">
+            <h2>房屋</h2>
+            <div class="flex flex-wrap gap-3">
+                <select class="fi-input w-full sm:w-36" id="house-building-filter" data-building-options data-placeholder="全部楼栋"></select>
+                <input class="fi-input w-full sm:w-28" id="house-room-filter" placeholder="房号">
+                <input class="fi-input w-full sm:w-32" id="house-owner-filter" placeholder="业主姓名">
+                <button class="fi-btn fi-btn-gray" type="button" id="house-search">查询</button>
+            </div>
+        </div>
+        <div class="fi-ta overflow-x-auto">
+            <table class="w-full divide-y divide-gray-200 text-start" id="house-table">
+                <thead class="bg-gray-50"><tr><th>楼栋</th><th>房屋</th><th>业主</th><th>面积</th><th>状态</th><th></th></tr></thead>
+                <tbody class="divide-y divide-gray-200"></tbody>
+            </table>
+        </div>
+        <div id="house-pager"></div>
+    </section>
+    <dialog class="fi-modal" id="house-modal">
+        <div class="fi-section-header">
+            <h2>编辑房屋</h2>
+            <button class="fi-btn fi-btn-gray" type="button" data-close-modal>关闭</button>
+        </div>
+        @include('admin.partials.house-form', [
+            'formId' => 'house-form',
+            'mode' => 'edit',
+            'submitId' => 'house-submit',
+            'submitLabel' => '保存房屋',
+        ])
+    </dialog>
+@endsection

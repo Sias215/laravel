@@ -22,9 +22,29 @@ class PageController extends Controller
         return view('admin.buildings');
     }
 
+    public function buildingCreate(): View
+    {
+        return view('admin.buildings-create');
+    }
+
+    public function houses(): View
+    {
+        return view('admin.houses');
+    }
+
+    public function houseCreate(): View
+    {
+        return view('admin.houses-create');
+    }
+
     public function fees(): View
     {
         return view('admin.fees');
+    }
+
+    public function feeCreate(): View
+    {
+        return view('admin.fees-create');
     }
 
     public function bills(): View

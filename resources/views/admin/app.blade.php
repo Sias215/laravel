@@ -4,8 +4,33 @@
     @php
         $nav = [
             ['href' => '/admin', 'label' => '工作台', 'active' => request()->is('admin'), 'icon' => 'home'],
-            ['href' => '/admin/buildings', 'label' => '楼栋房屋', 'active' => request()->is('admin/buildings'), 'icon' => 'building'],
-            ['href' => '/admin/fee-standards', 'label' => '收费标准', 'active' => request()->is('admin/fee-standards'), 'icon' => 'banknotes'],
+            [
+                'label' => '楼栋管理',
+                'icon' => 'building',
+                'open' => request()->is('admin/buildings', 'admin/buildings/*'),
+                'children' => [
+                    ['href' => '/admin/buildings', 'label' => '楼栋列表', 'active' => request()->is('admin/buildings')],
+                    ['href' => '/admin/buildings/create', 'label' => '新增楼栋', 'active' => request()->is('admin/buildings/create')],
+                ],
+            ],
+            [
+                'label' => '房屋管理',
+                'icon' => 'house',
+                'open' => request()->is('admin/houses', 'admin/houses/*'),
+                'children' => [
+                    ['href' => '/admin/houses', 'label' => '房屋列表', 'active' => request()->is('admin/houses')],
+                    ['href' => '/admin/houses/create', 'label' => '新增房屋', 'active' => request()->is('admin/houses/create')],
+                ],
+            ],
+            [
+                'label' => '收费标准',
+                'icon' => 'banknotes',
+                'open' => request()->is('admin/fee-standards', 'admin/fee-standards/*'),
+                'children' => [
+                    ['href' => '/admin/fee-standards', 'label' => '标准列表', 'active' => request()->is('admin/fee-standards')],
+                    ['href' => '/admin/fee-standards/create', 'label' => '新增标准', 'active' => request()->is('admin/fee-standards/create')],
+                ],
+            ],
             ['href' => '/admin/bills', 'label' => '全年账单', 'active' => request()->is('admin/bills'), 'icon' => 'calendar'],
             ['href' => '/admin/payments', 'label' => '缴费', 'active' => request()->is('admin/payments'), 'icon' => 'card'],
             ['href' => '/admin/arrears', 'label' => '欠费查询', 'active' => request()->is('admin/arrears'), 'icon' => 'clipboard'],
@@ -26,28 +51,25 @@
             </div>
             <nav class="flex flex-1 flex-col gap-y-1 overflow-y-auto px-4 py-4">
                 @foreach ($nav as $item)
-                    <a href="{{ $item['href'] }}" @class(['fi-sidebar-item', 'active' => $item['active']]) @if ($item['active']) aria-current="page" @endif>
-                        @switch($item['icon'])
-                            @case('home')
-                                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3.75 10.5 12 3.75l8.25 6.75V20.25a.75.75 0 0 1-.75.75h-4.5v-6h-6v6H4.5a.75.75 0 0 1-.75-.75V10.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-                                @break
-                            @case('building')
-                                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4.5 20.25h15M6 20.25V5.25A1.5 1.5 0 0 1 7.5 3.75h9A1.5 1.5 0 0 1 18 5.25v15" stroke="currentColor" stroke-width="1.6"/><path d="M9 7.5h1.5M9 11.25h1.5M9 15h1.5M13.5 7.5H15M13.5 11.25H15M13.5 15H15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-                                @break
-                            @case('banknotes')
-                                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="1.5" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="2.25" stroke="currentColor" stroke-width="1.6"/></svg>
-                                @break
-                            @case('calendar')
-                                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.75" y="4.5" width="16.5" height="15.75" rx="1.5" stroke="currentColor" stroke-width="1.6"/><path d="M8 3.75v3M16 3.75v3M3.75 9.75h16.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-                                @break
-                            @case('card')
-                                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5.25" width="18" height="13.5" rx="1.5" stroke="currentColor" stroke-width="1.6"/><path d="M3 9.75h18M7 14.25h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-                                @break
-                            @default
-                                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8.25 4.5h7.5A1.5 1.5 0 0 1 17.25 6v13.5L12 16.5l-5.25 3V6a1.5 1.5 0 0 1 1.5-1.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-                        @endswitch
-                        {{ $item['label'] }}
-                    </a>
+                    @if (! empty($item['children']))
+                        <details class="fi-nav-group" @if ($item['open']) open @endif>
+                            <summary class="fi-sidebar-item">
+                                @include('admin.partials.nav-icon', ['icon' => $item['icon']])
+                                {{ $item['label'] }}
+                                <svg class="fi-nav-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.22 7.22a.75.75 0 0 1 1.06 0L10 10.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 8.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd"/></svg>
+                            </summary>
+                            <div class="fi-nav-children">
+                                @foreach ($item['children'] as $child)
+                                    <a href="{{ $child['href'] }}" @class(['fi-nav-sub', 'active' => $child['active']]) @if ($child['active']) aria-current="page" @endif>{{ $child['label'] }}</a>
+                                @endforeach
+                            </div>
+                        </details>
+                    @else
+                        <a href="{{ $item['href'] }}" @class(['fi-sidebar-item', 'active' => $item['active']]) @if ($item['active']) aria-current="page" @endif>
+                            @include('admin.partials.nav-icon', ['icon' => $item['icon']])
+                            {{ $item['label'] }}
+                        </a>
+                    @endif
                 @endforeach
             </nav>
         </aside>
