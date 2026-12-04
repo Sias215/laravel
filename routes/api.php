@@ -10,6 +10,13 @@ use App\Http\Controllers\Admin\PaymentController;
 use App\Support\ApiResponse;
 use Illuminate\Support\Facades\Route;
 
+/*
+git pull
+php artisan route:clear
+php artisan view:clear
+php artisan config:clear
+ * */
+
 Route::post('/admin/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
 
 Route::middleware('admin.jwt')->group(function () {
