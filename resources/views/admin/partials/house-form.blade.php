@@ -5,13 +5,19 @@
     <label class="fi-label sm:col-span-2">楼栋
         <select class="fi-input" name="building_id" data-building-options data-placeholder="请选择楼栋" required></select>
     </label>
-    <label class="fi-label">单元<input class="fi-input" name="unit" required maxlength="20" placeholder="1单元"></label>
+    <label class="fi-label">管理区<input class="fi-input" name="community_code" maxlength="20" placeholder="xh"></label>
+    <label class="fi-label">房间代码<input class="fi-input" name="room_code" maxlength="30" placeholder="1-1-101"></label>
+    <label class="fi-label">单元<input class="fi-input" name="unit" required maxlength="20" placeholder="1"></label>
     <label class="fi-label">楼层<input class="fi-input" name="floor" type="number" min="1" required></label>
     <label class="fi-label">房号<input class="fi-input" name="room_number" required maxlength="20"></label>
     <label class="fi-label">建筑面积<input class="fi-input" name="area" type="number" min="0" step="0.01" required></label>
-    <label class="fi-label">业主<input class="fi-input" name="owner_name" maxlength="50"></label>
-    <label class="fi-label">电话<input class="fi-input" name="owner_phone" maxlength="20"></label>
-    <label class="fi-label">户型<input class="fi-input" name="house_type" required maxlength="30" placeholder="两室一厅"></label>
+    <label class="fi-label">客户名称<input class="fi-input" name="owner_name" maxlength="255" placeholder="多个用英文逗号分隔"></label>
+    <label class="fi-label">联系方式<input class="fi-input" name="owner_phone" maxlength="255" placeholder="多个用英文逗号分隔"></label>
+    <label class="fi-label">身份证<input class="fi-input" name="id_card" maxlength="30"></label>
+    <label class="fi-label">入伙日期<input class="fi-input" name="move_in_date" type="date"></label>
+    <label class="fi-label">电表底数<input class="fi-input" name="electric_meter" type="number" min="0" step="0.01"></label>
+    <label class="fi-label">水表底数<input class="fi-input" name="water_meter" type="number" min="0" step="0.01"></label>
+    <label class="fi-label">户型<input class="fi-input" name="house_type" maxlength="30" placeholder="两室一厅"></label>
     <label class="fi-label">状态
         <select class="fi-input" name="status"><option value="1">启用</option><option value="0">停用</option></select>
     </label>

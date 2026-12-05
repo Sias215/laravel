@@ -2,12 +2,16 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exports\HouseImportTemplateExport;
 use App\Models\Building;
 use App\Models\House;
+use App\Services\HouseImporter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class HouseController extends AdminController
 {
@@ -43,8 +47,41 @@ class HouseController extends AdminController
         ]);
     }
 
+    public function template(): BinaryFileResponse
+    {
+        return Excel::download(new HouseImportTemplateExport, '房间客户资料导入模板.xlsx');
+    }
+
+    public function import(Request $request, HouseImporter $importer): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'file' => ['required', 'file', 'mimes:xls,xlsx', 'max:10240'],
+        ], [
+            'file.required' => '请选择 Excel 文件',
+            'file.file' => '请选择 Excel 文件',
+            'file.mimes' => '只支持 xls 或 xlsx 文件',
+            'file.max' => '文件不能超过 10MB',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->invalid($validator->errors()->first());
+        }
+
+        try {
+            $result = $importer->import($request->file('file'));
+        } catch (\InvalidArgumentException $exception) {
+            return $this->invalid($exception->getMessage());
+        }
+
+        return response()->json([
+            'message' => '导入完成',
+            'data' => $result,
+        ]);
+    }
+
     public function store(Request $request): JsonResponse
     {
+        $this->blankToNull($request);
         $validator = Validator::make($request->all(), $this->rules($request), $this->messages());
 
         if ($validator->fails()) {
@@ -71,6 +108,7 @@ class HouseController extends AdminController
 
     public function update(Request $request, House $house): JsonResponse
     {
+        $this->blankToNull($request);
         $validator = Validator::make($request->all(), $this->rules($request, $house), $this->messages());
 
         if ($validator->fails()) {
@@ -128,9 +166,15 @@ class HouseController extends AdminController
                     ->ignore($house?->id),
             ],
             'area' => ['required', 'numeric', 'min:0', 'max:999999.99'],
-            'owner_name' => ['nullable', 'string', 'max:50'],
-            'owner_phone' => ['nullable', 'string', 'max:20'],
-            'house_type' => ['required', 'string', 'max:30'],
+            'community_code' => ['nullable', 'string', 'max:20'],
+            'room_code' => ['nullable', 'string', 'max:30'],
+            'owner_name' => ['nullable', 'string', 'max:255'],
+            'owner_phone' => ['nullable', 'string', 'max:255'],
+            'id_card' => ['nullable', 'string', 'max:30'],
+            'move_in_date' => ['nullable', 'date'],
+            'electric_meter' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
+            'water_meter' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
+            'house_type' => ['nullable', 'string', 'max:30'],
             'status' => ['sometimes', 'integer', Rule::in([0, 1])],
         ];
     }
@@ -154,10 +198,17 @@ class HouseController extends AdminController
             'area.required' => '请输入建筑面积',
             'area.numeric' => '建筑面积必须是数字',
             'area.min' => '建筑面积不能小于 0',
-            'house_type.required' => '请输入户型',
             'house_type.max' => '户型不能超过 30 个字符',
-            'owner_name.max' => '业主姓名不能超过 50 个字符',
-            'owner_phone.max' => '业主电话不能超过 20 个字符',
+            'community_code.max' => '管理区不能超过 20 个字符',
+            'room_code.max' => '房间代码不能超过 30 个字符',
+            'owner_name.max' => '客户名称不能超过 255 个字符',
+            'owner_phone.max' => '联系方式不能超过 255 个字符',
+            'id_card.max' => '身份证不能超过 30 个字符',
+            'move_in_date.date' => '入伙日期格式不正确',
+            'electric_meter.numeric' => '电表底数必须是数字',
+            'electric_meter.min' => '电表底数不能小于 0',
+            'water_meter.numeric' => '水表底数必须是数字',
+            'water_meter.min' => '水表底数不能小于 0',
             'status.in' => '状态只能是 1 或 0',
         ];
     }
@@ -170,15 +221,45 @@ class HouseController extends AdminController
     {
         return [
             'building_id' => (int) $input['building_id'],
+            'community_code' => $this->nullableString($input['community_code'] ?? null),
+            'room_code' => $this->nullableString($input['room_code'] ?? null),
             'unit' => trim((string) $input['unit']),
             'floor' => (int) $input['floor'],
             'room_number' => trim((string) $input['room_number']),
             'area' => $input['area'],
             'owner_name' => $this->nullableString($input['owner_name'] ?? null),
             'owner_phone' => $this->nullableString($input['owner_phone'] ?? null),
-            'house_type' => trim((string) $input['house_type']),
+            'id_card' => $this->nullableString($input['id_card'] ?? null),
+            'move_in_date' => $input['move_in_date'] ?? null,
+            'electric_meter' => $input['electric_meter'] ?? null,
+            'water_meter' => $input['water_meter'] ?? null,
+            'house_type' => $this->nullableString($input['house_type'] ?? null) ?? '',
             'status' => array_key_exists('status', $input) ? (int) $input['status'] : 1,
         ];
+    }
+
+    private function blankToNull(Request $request): void
+    {
+        $merged = [];
+
+        foreach ([
+            'community_code',
+            'room_code',
+            'owner_name',
+            'owner_phone',
+            'id_card',
+            'move_in_date',
+            'electric_meter',
+            'water_meter',
+        ] as $key) {
+            if ($request->input($key) === '') {
+                $merged[$key] = null;
+            }
+        }
+
+        if ($merged !== []) {
+            $request->merge($merged);
+        }
     }
 
     private function nullableString(mixed $value): ?string

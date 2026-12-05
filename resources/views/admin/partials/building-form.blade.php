@@ -2,7 +2,8 @@
     @if (($mode ?? 'create') === 'edit')
         <input type="hidden" name="id">
     @endif
-    <label class="fi-label sm:col-span-2">名称<input class="fi-input" name="name" required maxlength="50"></label>
+    <label class="fi-label">名称<input class="fi-input" name="name" required maxlength="50"></label>
+    <label class="fi-label">楼宇代码<input class="fi-input" name="code" maxlength="50" placeholder="xh-1"></label>
     <label class="fi-label">总层数<input class="fi-input" name="total_floors" type="number" min="1" max="200" required></label>
     <label class="fi-label">状态
         <select class="fi-input" name="status"><option value="1">启用</option><option value="0">停用</option></select>

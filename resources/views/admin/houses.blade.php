@@ -6,7 +6,14 @@
 @section('content')
     <header class="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-bold tracking-tight text-gray-950">房屋列表</h1>
-        <a class="fi-btn fi-btn-primary" href="/admin/houses/create">新增房屋</a>
+        <div class="flex flex-wrap items-center gap-3">
+            <button class="fi-btn fi-btn-gray" type="button" id="house-template">下载模板</button>
+            <label class="fi-btn fi-btn-gray">
+                导入 Excel
+                <input class="sr-only" id="house-import" type="file" accept=".xls,.xlsx">
+            </label>
+            <a class="fi-btn fi-btn-primary" href="/admin/houses/create">新增房屋</a>
+        </div>
     </header>
     <div class="fi-notice-ok" id="notice" style="display:none"></div>
     <section class="fi-section">
@@ -21,13 +28,32 @@
         </div>
         <div class="fi-ta overflow-x-auto">
             <table class="w-full divide-y divide-gray-200 text-start" id="house-table">
-                <thead class="bg-gray-50"><tr><th>楼栋</th><th>房屋</th><th>业主</th><th>面积</th><th>状态</th><th></th></tr></thead>
+                <thead class="bg-gray-50">
+                    <tr>
+                        <th>楼栋</th>
+                        <th>管理区</th>
+                        <th>房间代码</th>
+                        <th>单元</th>
+                        <th>房号</th>
+                        <th>楼层</th>
+                        <th>客户</th>
+                        <th>电话</th>
+                        <th>面积</th>
+                        <th>身份证</th>
+                        <th>入伙日期</th>
+                        <th>电表底数</th>
+                        <th>水表底数</th>
+                        <th>户型</th>
+                        <th>状态</th>
+                        <th></th>
+                    </tr>
+                </thead>
                 <tbody class="divide-y divide-gray-200"></tbody>
             </table>
         </div>
         <div id="house-pager"></div>
     </section>
-    <dialog class="fi-modal" id="house-modal">
+    <dialog class="fi-modal" id="house-modal" style="width: min(56rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); overflow: auto;">
         <div class="fi-section-header">
             <h2>编辑房屋</h2>
             <button class="fi-btn fi-btn-gray" type="button" data-close-modal>关闭</button>

@@ -24,6 +24,8 @@ Route::middleware('admin.jwt')->group(function () {
     Route::post('/admin/logout', [AuthController::class, 'logout']);
 
     Route::apiResource('admin/buildings', BuildingController::class);
+    Route::get('admin/houses/import-template', [HouseController::class, 'template']);
+    Route::post('admin/houses/import', [HouseController::class, 'import']);
     Route::apiResource('admin/houses', HouseController::class);
     Route::apiResource('admin/fee-standards', FeeStandardController::class)
         ->missing(fn () => ApiResponse::error('收费标准不存在', 404));

@@ -92,16 +92,18 @@
             table.innerHTML = payload.data.list.map((item) => `
                 <tr>
                     <td>${esc(item.name)}</td>
+                    <td>${esc(item.code || '—')}</td>
                     <td>${esc(item.total_floors)}</td>
                     <td>${statusText(item.status)}</td>
                     <td>${actions('data-edit-building', item.id, 'data-delete-building', item.id)}</td>
                 </tr>
-            `).join('') || emptyRow(4, '还没有楼栋');
+            `).join('') || emptyRow(5, '还没有楼栋');
             table.querySelectorAll('[data-edit-building]').forEach((button) => {
                 button.addEventListener('click', () => {
                     const item = payload.data.list.find((row) => String(row.id) === button.dataset.editBuilding);
                     form.id.value = item.id;
                     form.name.value = item.name;
+                    form.code.value = item.code || '';
                     form.total_floors.value = item.total_floors;
                     form.remark.value = item.remark || '';
                     form.status.value = item.status;
@@ -158,7 +160,7 @@
         document.querySelectorAll('[data-building-options]').forEach((select) => {
             const current = select.value;
             const placeholder = select.dataset.placeholder || '全部楼栋';
-            select.innerHTML = `<option value="">${esc(placeholder)}</option>` + buildings.map((item) => `<option value="${item.id}">${esc(item.name)}</option>`).join('');
+            select.innerHTML = `<option value="">${esc(placeholder)}</option>` + buildings.map((item) => `<option value="${item.id}">${esc(item.code ? item.name + '（' + item.code + '）' : item.name)}</option>`).join('');
             select.value = current;
         });
         return buildings;
@@ -167,10 +169,19 @@
     function housePayload(form) {
         const body = formData(form);
         ['building_id', 'floor', 'status'].forEach((key) => { body[key] = Number(body[key]); });
-        body.area = Number(body.area);
+        ['area', 'electric_meter', 'water_meter'].forEach((key) => {
+            body[key] = body[key] === '' ? null : Number(body[key]);
+        });
+        ['community_code', 'room_code', 'owner_name', 'owner_phone', 'id_card', 'move_in_date', 'house_type'].forEach((key) => {
+            if (body[key] === '') body[key] = null;
+        });
         const id = body.id || '';
         delete body.id;
         return { body, id };
+    }
+
+    function textOrDash(value) {
+        return value === null || value === undefined || value === '' ? '—' : esc(value);
     }
 
     async function saveHouse(form) {
@@ -204,24 +215,40 @@
             table.innerHTML = payload.data.list.map((item) => `
                 <tr>
                     <td>${esc(item.building ? item.building.name : '')}</td>
-                    <td>${esc(item.unit)} ${esc(item.room_number)}</td>
-                    <td>${esc(item.owner_name || '—')}</td>
+                    <td>${textOrDash(item.community_code)}</td>
+                    <td>${textOrDash(item.room_code)}</td>
+                    <td>${esc(item.unit)}</td>
+                    <td>${esc(item.room_number)}</td>
+                    <td>${esc(item.floor)}</td>
+                    <td>${textOrDash(item.owner_name)}</td>
+                    <td>${textOrDash(item.owner_phone)}</td>
                     <td>${esc(item.area)}</td>
+                    <td>${textOrDash(item.id_card)}</td>
+                    <td>${textOrDash(item.move_in_date)}</td>
+                    <td>${textOrDash(item.electric_meter)}</td>
+                    <td>${textOrDash(item.water_meter)}</td>
+                    <td>${textOrDash(item.house_type)}</td>
                     <td>${statusText(item.status)}</td>
                     <td>${actions('data-edit-house', item.id, 'data-delete-house', item.id)}</td>
                 </tr>
-            `).join('') || emptyRow(6, '还没有房屋');
+            `).join('') || emptyRow(16, '还没有房屋');
             table.querySelectorAll('[data-edit-house]').forEach((button) => {
                 button.addEventListener('click', () => {
                     const item = payload.data.list.find((row) => String(row.id) === button.dataset.editHouse);
                     form.id.value = item.id;
                     form.building_id.value = item.building_id;
+                    form.community_code.value = item.community_code || '';
+                    form.room_code.value = item.room_code || '';
                     form.unit.value = item.unit;
                     form.floor.value = item.floor;
                     form.room_number.value = item.room_number;
                     form.area.value = item.area;
                     form.owner_name.value = item.owner_name || '';
                     form.owner_phone.value = item.owner_phone || '';
+                    form.id_card.value = item.id_card || '';
+                    form.move_in_date.value = item.move_in_date || '';
+                    form.electric_meter.value = item.electric_meter ?? '';
+                    form.water_meter.value = item.water_meter ?? '';
                     form.house_type.value = item.house_type;
                     form.status.value = item.status;
                     dialog.showModal();
@@ -255,6 +282,45 @@
         });
 
         document.getElementById('house-search').addEventListener('click', () => load(1));
+        document.getElementById('house-template').addEventListener('click', async () => {
+            try {
+                await download('/api/admin/houses/import-template', '房间客户资料导入模板.xlsx');
+            } catch (error) {
+                notify(error.message, true);
+            }
+        });
+        document.getElementById('house-import').addEventListener('change', async (event) => {
+            const file = event.target.files && event.target.files[0];
+            event.target.value = '';
+            if (!file) return;
+            const body = new FormData();
+            body.append('file', file);
+            try {
+                const response = await fetch('/api/admin/houses/import', {
+                    method: 'POST',
+                    headers: {
+                        Accept: 'application/json',
+                        Authorization: 'Bearer ' + localStorage.getItem('admin_token'),
+                    },
+                    body,
+                });
+                if (response.status === 401) {
+                    localStorage.removeItem('admin_token');
+                    window.location.replace('/admin/login');
+                    return;
+                }
+                const payload = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(payload.message || '导入失败');
+                const data = payload.data || {};
+                const summary = `导入完成：新增 ${data.created || 0}，更新 ${data.updated || 0}，新建楼栋 ${data.buildings_created || 0}，失败 ${data.failed || 0}`;
+                const details = (data.errors || []).slice(0, 3).map((item) => `第 ${item.row} 行${item.message}`).join('；');
+                notify(details ? summary + '。' + details : summary, (data.failed || 0) > 0 && !(data.created || data.updated));
+                await fillBuildingOptions();
+                await load(1);
+            } catch (error) {
+                notify(error.message, true);
+            }
+        });
         await load(1);
     }
 

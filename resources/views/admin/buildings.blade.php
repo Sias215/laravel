@@ -19,7 +19,7 @@
         </div>
         <div class="fi-ta overflow-x-auto">
             <table class="w-full divide-y divide-gray-200 text-start" id="building-table">
-                <thead class="bg-gray-50"><tr><th>名称</th><th>层数</th><th>状态</th><th></th></tr></thead>
+                <thead class="bg-gray-50"><tr><th>名称</th><th>楼宇代码</th><th>层数</th><th>状态</th><th></th></tr></thead>
                 <tbody class="divide-y divide-gray-200"></tbody>
             </table>
         </div>

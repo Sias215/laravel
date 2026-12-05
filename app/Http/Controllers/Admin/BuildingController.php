@@ -61,7 +61,7 @@ class BuildingController extends AdminController
             return $this->invalid($validator->errors()->first());
         }
 
-        $attributes = $this->attributes($validator->validated());
+        $attributes = $this->attributes($validator->validated(), $building);
         $highestFloor = (int) $building->houses()->max('floor');
 
         if ($highestFloor > (int) $attributes['total_floors']) {
@@ -101,6 +101,12 @@ class BuildingController extends AdminController
                 'max:50',
                 Rule::unique('buildings', 'name')->ignore($building?->id),
             ],
+            'code' => [
+                'nullable',
+                'string',
+                'max:50',
+                Rule::unique('buildings', 'code')->ignore($building?->id),
+            ],
             'total_floors' => ['required', 'integer', 'min:1', 'max:200'],
             'remark' => ['nullable', 'string', 'max:255'],
             'status' => ['sometimes', 'integer', Rule::in([0, 1])],
@@ -116,6 +122,8 @@ class BuildingController extends AdminController
             'name.required' => '请输入楼栋名称',
             'name.unique' => '楼栋名称已存在',
             'name.max' => '楼栋名称不能超过 50 个字符',
+            'code.unique' => '楼宇代码已存在',
+            'code.max' => '楼宇代码不能超过 50 个字符',
             'total_floors.required' => '请输入总层数',
             'total_floors.integer' => '总层数必须是整数',
             'total_floors.min' => '总层数至少为 1',
@@ -129,14 +137,26 @@ class BuildingController extends AdminController
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
-    private function attributes(array $input): array
+    private function attributes(array $input, ?Building $building = null): array
     {
         return [
             'name' => trim((string) $input['name']),
+            'code' => array_key_exists('code', $input) ? $this->nullableString($input['code']) : $building?->code,
             'total_floors' => (int) $input['total_floors'],
             'remark' => isset($input['remark']) ? trim((string) $input['remark']) : null,
             'status' => array_key_exists('status', $input) ? (int) $input['status'] : 1,
         ];
+    }
+
+    private function nullableString(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $value = trim((string) $value);
+
+        return $value === '' ? null : $value;
     }
 
     private function invalid(string $message): JsonResponse

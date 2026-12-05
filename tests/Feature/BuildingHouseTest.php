@@ -132,15 +132,29 @@ class BuildingHouseTest extends TestCase
 
         $this->withToken($this->token)->putJson('/api/admin/houses/'.$occupied['id'], [
             'building_id' => $first['id'],
+            'community_code' => 'xh',
+            'room_code' => '1-1-901',
             'unit' => '1单元',
             'floor' => 9,
             'room_number' => '901',
             'area' => 91.25,
-            'owner_name' => '张三',
-            'owner_phone' => '13800000001',
+            'owner_name' => '张三,李四',
+            'owner_phone' => '13800000001,13900000000',
+            'id_card' => '110101199001011234',
+            'move_in_date' => '2015-02-09',
+            'electric_meter' => 43,
+            'water_meter' => 73.5,
             'house_type' => '三室一厅',
             'status' => 1,
-        ])->assertOk()->assertJsonPath('data.room_number', '901');
+        ])->assertOk()
+            ->assertJsonPath('data.room_number', '901')
+            ->assertJsonPath('data.community_code', 'xh')
+            ->assertJsonPath('data.room_code', '1-1-901')
+            ->assertJsonPath('data.owner_name', '张三,李四')
+            ->assertJsonPath('data.id_card', '110101199001011234')
+            ->assertJsonPath('data.move_in_date', '2015-02-09')
+            ->assertJsonPath('data.electric_meter', '43.00')
+            ->assertJsonPath('data.water_meter', '73.50');
 
         $this->withToken($this->token)->putJson('/api/admin/buildings/'.$first['id'], [
             'name' => '1号楼',
@@ -162,5 +176,98 @@ class BuildingHouseTest extends TestCase
         $this->withToken($this->token)->getJson('/api/admin/houses')
             ->assertOk()
             ->assertJsonPath('data.pagination.total', 0);
+    }
+
+    public function test_house_import_creates_and_updates_from_template(): void
+    {
+        $first = $this->spreadsheet([
+            ['管理区', '楼宇代码', '单元', '房间代码', '房号', '单元', '楼层', '客户名称', '建筑面积', '联系方式', '身份证', '入伙日期', '电表底数', '水表底数'],
+            ['项目区域划分', '管理区代码+楼栋号', '比如一单元', '楼宇代码+单元+房间号', '房间号', '几单元', '', '如有多个用英文,隔开', '', '如果有则填写', '如果有则填写', '', '最近一次抄表', '最近一次抄表'],
+            ['xh', 'xh-1', '1', '1-1-101', '101', '1', 8, '杨启华,李四', 140.22, '15588236763,13563213211', '110101199001011234', 42044, 43, 73],
+            ['xh', 'xh-1', '1', '1-1-102', '', '1', 1, '无人', 10, '', '', '', '', ''],
+        ], true);
+
+        $this->withToken($this->token)->post('/api/admin/houses/import', [
+            'file' => new \Illuminate\Http\UploadedFile($first, '房间客户资料.xls', 'application/vnd.ms-excel', null, true),
+        ])->assertOk()
+            ->assertJsonPath('data.created', 1)
+            ->assertJsonPath('data.updated', 0)
+            ->assertJsonPath('data.failed', 1)
+            ->assertJsonPath('data.buildings_created', 1)
+            ->assertJsonPath('data.errors.0.message', '请填写房号');
+
+        $house = \App\Models\House::query()->first();
+        $this->assertNotNull($house);
+        $this->assertSame('xh', $house->community_code);
+        $this->assertSame('1-1-101', $house->room_code);
+        $this->assertSame('1', $house->unit);
+        $this->assertSame(8, $house->floor);
+        $this->assertSame('101', $house->room_number);
+        $this->assertSame('杨启华,李四', $house->owner_name);
+        $this->assertSame('15588236763,13563213211', $house->owner_phone);
+        $this->assertSame('110101199001011234', $house->id_card);
+        $this->assertSame('2015-02-09', $house->move_in_date->toDateString());
+        $this->assertSame('43.00', $house->electric_meter);
+        $this->assertSame('73.00', $house->water_meter);
+        $this->assertSame('xh-1', $house->building->code);
+        $this->assertSame(8, $house->building->total_floors);
+
+        $second = $this->spreadsheet([
+            ['管理区', '楼宇代码', '单元', '房间代码', '房号', '单元', '楼层', '客户名称', '建筑面积', '联系方式', '身份证', '入伙日期', '电表底数', '水表底数'],
+            ['xh', 'xh-1', '1', '1-1-101', '101', '1', 9, '王五', 141, '13900000000', '', '2016-03-01', '', 12],
+        ], false);
+
+        $this->withToken($this->token)->post('/api/admin/houses/import', [
+            'file' => new \Illuminate\Http\UploadedFile($second, '房间客户资料.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true),
+        ])->assertOk()
+            ->assertJsonPath('data.created', 0)
+            ->assertJsonPath('data.updated', 1)
+            ->assertJsonPath('data.buildings_created', 0);
+
+        $house->refresh();
+        $this->assertSame('王五', $house->owner_name);
+        $this->assertSame(9, $house->floor);
+        $this->assertNull($house->electric_meter);
+        $this->assertSame('2016-03-01', $house->move_in_date->toDateString());
+        $this->assertSame('', $house->house_type);
+        $this->assertSame(9, $house->building->refresh()->total_floors);
+
+        $this->withToken($this->token)->get('/api/admin/houses/import-template')
+            ->assertOk();
+
+        $this->withToken($this->token)->post('/api/admin/houses/import', [
+            'file' => new \Illuminate\Http\UploadedFile($this->spreadsheet([['姓名'], ['张三']], false), 'bad.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true),
+        ])->assertStatus(422);
+    }
+
+    /**
+     * @param  list<list<mixed>>  $rows
+     */
+    private function spreadsheet(array $rows, bool $xls): string
+    {
+        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->fromArray($rows, null, 'A1');
+
+        foreach ($rows as $rowIndex => $row) {
+            foreach ($row as $columnIndex => $value) {
+                $cell = $sheet->getCell(\PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($columnIndex + 1).($rowIndex + 1));
+
+                if ($value === 42044) {
+                    $cell->getStyle()->getNumberFormat()->setFormatCode('yyyy-mm-dd');
+                }
+
+                if (is_string($value) && preg_match('/^\d{12,}$/', $value)) {
+                    $cell->setValueExplicit($value, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+                }
+            }
+        }
+
+        $path = tempnam(sys_get_temp_dir(), 'house');
+        $writer = \PhpOffice\PhpSpreadsheet\IOFactory::createWriter($spreadsheet, $xls ? 'Xls' : 'Xlsx');
+        $target = $path.($xls ? '.xls' : '.xlsx');
+        $writer->save($target);
+
+        return $target;
     }
 }
