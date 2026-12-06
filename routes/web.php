@@ -11,6 +11,8 @@ Route::get('/admin/buildings', [PageController::class, 'buildings'])->name('admi
 Route::get('/admin/buildings/create', [PageController::class, 'buildingCreate'])->name('admin.buildings.create');
 Route::get('/admin/houses', [PageController::class, 'houses'])->name('admin.houses');
 Route::get('/admin/houses/create', [PageController::class, 'houseCreate'])->name('admin.houses.create');
+Route::get('/admin/vehicles', [PageController::class, 'vehicles'])->name('admin.vehicles');
+Route::get('/admin/vehicles/create', [PageController::class, 'vehicleCreate'])->name('admin.vehicles.create');
 Route::get('/admin/fee-standards', [PageController::class, 'fees'])->name('admin.fees');
 Route::get('/admin/fee-standards/create', [PageController::class, 'feeCreate'])->name('admin.fees.create');
 Route::get('/admin/bills', [PageController::class, 'bills'])->name('admin.bills');

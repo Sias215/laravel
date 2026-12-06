@@ -628,5 +628,147 @@
         await load(1);
     }
 
-    window.AdminPages = { buildings, buildingCreate, houses, houseCreate, fees, feeCreate, bills, payments, arrears };
+    function vehiclePayload(form) {
+        const body = formData(form);
+        ['owner_name', 'valid_until', 'phone', 'remark'].forEach((key) => {
+            if (body[key] === '') body[key] = null;
+        });
+        const id = body.id || '';
+        delete body.id;
+        return { body, id };
+    }
+
+    async function saveVehicle(form) {
+        const { body, id } = vehiclePayload(form);
+        await request('/api/admin/vehicles' + (id ? '/' + id : ''), {
+            method: id ? 'PUT' : 'POST',
+            body: JSON.stringify(body),
+        });
+        return id;
+    }
+
+    async function vehicles() {
+        const table = document.querySelector('#vehicle-table tbody');
+        const pagerBox = document.getElementById('vehicle-pager');
+        const form = document.getElementById('vehicle-form');
+        const dialog = document.getElementById('vehicle-modal');
+        let page = 1;
+        bindModal(dialog);
+
+        async function load(nextPage) {
+            page = nextPage || page;
+            const params = new URLSearchParams({
+                per_page: '15',
+                page: String(page),
+                code: document.getElementById('vehicle-code-filter').value.trim(),
+                owner_name: document.getElementById('vehicle-owner-filter').value.trim(),
+                phone: document.getElementById('vehicle-phone-filter').value.trim(),
+            });
+            const payload = await request('/api/admin/vehicles?' + params.toString());
+            table.innerHTML = payload.data.list.map((item) => `
+                <tr>
+                    <td>${esc(item.code)}</td>
+                    <td>${textOrDash(item.owner_name)}</td>
+                    <td>${textOrDash(item.valid_until)}</td>
+                    <td>${textOrDash(item.phone)}</td>
+                    <td>${textOrDash(item.remark)}</td>
+                    <td>${actions('data-edit-vehicle', item.id, 'data-delete-vehicle', item.id)}</td>
+                </tr>
+            `).join('') || emptyRow(6, '还没有车辆');
+            table.querySelectorAll('[data-edit-vehicle]').forEach((button) => {
+                button.addEventListener('click', () => {
+                    const item = payload.data.list.find((row) => String(row.id) === button.dataset.editVehicle);
+                    form.id.value = item.id;
+                    form.code.value = item.code;
+                    form.owner_name.value = item.owner_name || '';
+                    form.valid_until.value = item.valid_until || '';
+                    form.phone.value = item.phone || '';
+                    form.remark.value = item.remark || '';
+                    dialog.showModal();
+                });
+            });
+            table.querySelectorAll('[data-delete-vehicle]').forEach((button) => {
+                button.addEventListener('click', async () => {
+                    if (!window.confirm('删除这辆车？')) return;
+                    try {
+                        await request('/api/admin/vehicles/' + button.dataset.deleteVehicle, { method: 'DELETE' });
+                        notify('车辆已删除');
+                        await load(page);
+                    } catch (error) {
+                        notify(error.message, true);
+                    }
+                });
+            });
+            pager(pagerBox, payload.data.pagination, load);
+        }
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            try {
+                await saveVehicle(form);
+                dialog.close();
+                notify('车辆已更新');
+                await load(page);
+            } catch (error) {
+                notify(error.message, true);
+            }
+        });
+
+        document.getElementById('vehicle-search').addEventListener('click', () => load(1));
+        document.getElementById('vehicle-template').addEventListener('click', async () => {
+            try {
+                await download('/api/admin/vehicles/import-template', '车辆信息导入模板.xlsx');
+            } catch (error) {
+                notify(error.message, true);
+            }
+        });
+        document.getElementById('vehicle-import').addEventListener('change', async (event) => {
+            const file = event.target.files && event.target.files[0];
+            event.target.value = '';
+            if (!file) return;
+            const body = new FormData();
+            body.append('file', file);
+            try {
+                const response = await fetch('/api/admin/vehicles/import', {
+                    method: 'POST',
+                    headers: {
+                        Accept: 'application/json',
+                        Authorization: 'Bearer ' + localStorage.getItem('admin_token'),
+                    },
+                    body,
+                });
+                if (response.status === 401) {
+                    localStorage.removeItem('admin_token');
+                    window.location.replace('/admin/login');
+                    return;
+                }
+                const payload = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(payload.message || '导入失败');
+                const data = payload.data || {};
+                const summary = `导入完成：新增 ${data.created || 0}，更新 ${data.updated || 0}，失败 ${data.failed || 0}`;
+                const details = (data.errors || []).slice(0, 3).map((item) => `第 ${item.row} 行${item.message}`).join('；');
+                notify(details ? summary + '。' + details : summary, (data.failed || 0) > 0 && !(data.created || data.updated));
+                await load(1);
+            } catch (error) {
+                notify(error.message, true);
+            }
+        });
+        await load(1);
+    }
+
+    async function vehicleCreate() {
+        const form = document.getElementById('vehicle-form');
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            try {
+                await saveVehicle(form);
+                notify('车辆已新增');
+                window.location.assign('/admin/vehicles');
+            } catch (error) {
+                notify(error.message, true);
+            }
+        });
+    }
+
+    window.AdminPages = { buildings, buildingCreate, houses, houseCreate, vehicles, vehicleCreate, fees, feeCreate, bills, payments, arrears };
 })();

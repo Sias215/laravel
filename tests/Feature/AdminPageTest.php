@@ -14,6 +14,8 @@ class AdminPageTest extends TestCase
         $this->get('/admin/buildings/create')->assertOk()->assertSee('楼栋信息')->assertDontSee('编辑楼栋');
         $this->get('/admin/houses')->assertOk()->assertSee('房屋列表')->assertSee('编辑房屋')->assertSee('导入 Excel')->assertSee('入伙日期')->assertDontSee('房屋信息');
         $this->get('/admin/houses/create')->assertOk()->assertSee('房屋信息')->assertDontSee('编辑房屋');
+        $this->get('/admin/vehicles')->assertOk()->assertSee('车辆列表')->assertSee('编辑车辆')->assertSee('导入 Excel')->assertDontSee('车辆信息');
+        $this->get('/admin/vehicles/create')->assertOk()->assertSee('车辆信息')->assertDontSee('编辑车辆');
         $this->get('/admin/fee-standards')->assertOk()->assertSee('标准列表')->assertSee('编辑标准')->assertDontSee('标准信息');
         $this->get('/admin/fee-standards/create')->assertOk()->assertSee('标准信息')->assertDontSee('编辑标准');
         $this->get('/admin/bills')->assertOk()->assertSee('生成全年账单');

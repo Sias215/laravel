@@ -8,6 +8,9 @@
     @case('building')
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4.5 20.25h15M6 20.25V5.25A1.5 1.5 0 0 1 7.5 3.75h9A1.5 1.5 0 0 1 18 5.25v15" stroke="currentColor" stroke-width="1.6"/><path d="M9 7.5h1.5M9 11.25h1.5M9 15h1.5M13.5 7.5H15M13.5 11.25H15M13.5 15H15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
         @break
+    @case('car')
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4.5 15.75h15M6.75 15.75v1.5M17.25 15.75v1.5M5.25 15.75l1.2-4.2A1.5 1.5 0 0 1 7.89 10.5h8.22a1.5 1.5 0 0 1 1.44 1.05l1.2 4.2" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="7.5" cy="16.5" r="1.25" stroke="currentColor" stroke-width="1.6"/><circle cx="16.5" cy="16.5" r="1.25" stroke="currentColor" stroke-width="1.6"/></svg>
+        @break
     @case('banknotes')
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="1.5" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="2.25" stroke="currentColor" stroke-width="1.6"/></svg>
         @break

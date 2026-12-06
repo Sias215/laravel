@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\BuildingController;
 use App\Http\Controllers\Admin\FeeStandardController;
 use App\Http\Controllers\Admin\HouseController;
 use App\Http\Controllers\Admin\PaymentController;
+use App\Http\Controllers\Admin\VehicleController;
 use App\Support\ApiResponse;
 use Illuminate\Support\Facades\Route;
 
@@ -27,6 +28,9 @@ Route::middleware('admin.jwt')->group(function () {
     Route::get('admin/houses/import-template', [HouseController::class, 'template']);
     Route::post('admin/houses/import', [HouseController::class, 'import']);
     Route::apiResource('admin/houses', HouseController::class);
+    Route::get('admin/vehicles/import-template', [VehicleController::class, 'template']);
+    Route::post('admin/vehicles/import', [VehicleController::class, 'import']);
+    Route::apiResource('admin/vehicles', VehicleController::class);
     Route::apiResource('admin/fee-standards', FeeStandardController::class)
         ->missing(fn () => ApiResponse::error('收费标准不存在', 404));
 

@@ -37,6 +37,16 @@ class PageController extends Controller
         return view('admin.houses-create');
     }
 
+    public function vehicles(): View
+    {
+        return view('admin.vehicles');
+    }
+
+    public function vehicleCreate(): View
+    {
+        return view('admin.vehicles-create');
+    }
+
     public function fees(): View
     {
         return view('admin.fees');

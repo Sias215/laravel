@@ -23,6 +23,15 @@
                 ],
             ],
             [
+                'label' => '车辆管理',
+                'icon' => 'car',
+                'open' => request()->is('admin/vehicles', 'admin/vehicles/*'),
+                'children' => [
+                    ['href' => '/admin/vehicles', 'label' => '车辆列表', 'active' => request()->is('admin/vehicles')],
+                    ['href' => '/admin/vehicles/create', 'label' => '新增车辆', 'active' => request()->is('admin/vehicles/create')],
+                ],
+            ],
+            [
                 'label' => '收费标准',
                 'icon' => 'banknotes',
                 'open' => request()->is('admin/fee-standards', 'admin/fee-standards/*'),

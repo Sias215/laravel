@@ -6,7 +6,7 @@
 @section('content')
     <header class="mb-6">
         <h1 class="text-2xl font-bold tracking-tight text-gray-950">工作台</h1>
-        <p class="mt-1 text-sm text-gray-500">从这里进入楼栋、房屋、收费、账单和缴费。</p>
+        <p class="mt-1 text-sm text-gray-500">从这里进入楼栋、房屋、车辆、收费、账单和缴费。</p>
     </header>
     <div class="fi-notice-ok" id="notice" style="display:none"></div>
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -17,6 +17,10 @@
         <a class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-600/40" href="/admin/houses">
             <strong class="block text-base font-semibold text-gray-950">房屋列表</strong>
             <span class="mt-2 block text-sm leading-6 text-gray-500">查看房屋、业主和建筑面积。新增在单独页面。</span>
+        </a>
+        <a class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-600/40" href="/admin/vehicles">
+            <strong class="block text-base font-semibold text-gray-950">车辆信息</strong>
+            <span class="mt-2 block text-sm leading-6 text-gray-500">查看车位编号、姓名、有效期和联系方式，并可按模板导入。</span>
         </a>
         <a class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-600/40" href="/admin/fee-standards">
             <strong class="block text-base font-semibold text-gray-950">收费标准</strong>
