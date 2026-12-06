@@ -6,7 +6,7 @@
 @section('content')
     <header class="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-bold tracking-tight text-gray-950">收费标准</h1>
-        <a class="fi-btn fi-btn-primary" href="/admin/fee-standards/create">新增标准</a>
+        <a class="fi-btn fi-btn-primary hidden" data-perm="fee_standards.create" href="/admin/fee-standards/create">新增标准</a>
     </header>
     <div class="fi-notice-ok" id="notice" style="display:none"></div>
     <section class="fi-section">

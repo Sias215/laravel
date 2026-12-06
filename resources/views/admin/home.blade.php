@@ -38,5 +38,13 @@
             <strong class="block text-base font-semibold text-gray-950">欠费查询</strong>
             <span class="mt-2 block text-sm leading-6 text-gray-500">按年月、楼栋和费用类型筛选，并可导出 Excel。</span>
         </a>
+        <a class="hidden rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-600/40" data-super-only href="/admin/accounts">
+            <strong class="block text-base font-semibold text-gray-950">账户与角色</strong>
+            <span class="mt-2 block text-sm leading-6 text-gray-500">超级管理员新增账户、重置密码，并给角色分配可操作权限。</span>
+        </a>
+        <a class="hidden rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-600/40" data-perm="logs.view" href="/admin/operation-logs">
+            <strong class="block text-base font-semibold text-gray-950">操作日志</strong>
+            <span class="mt-2 block text-sm leading-6 text-gray-500">查看账户的新增、修改和删除记录。查询不会写入日志。</span>
+        </a>
     </div>
 @endsection

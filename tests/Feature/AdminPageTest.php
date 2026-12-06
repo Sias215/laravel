@@ -21,5 +21,8 @@ class AdminPageTest extends TestCase
         $this->get('/admin/bills')->assertOk()->assertSee('生成全年账单');
         $this->get('/admin/payments')->assertOk()->assertSee('搜索房屋');
         $this->get('/admin/arrears')->assertOk()->assertSee('欠费查询');
+        $this->get('/admin/accounts')->assertOk()->assertSee('账户管理')->assertSee('新增账户')->assertSee('重置密码');
+        $this->get('/admin/roles')->assertOk()->assertSee('角色权限')->assertSee('新增角色');
+        $this->get('/admin/operation-logs')->assertOk()->assertSee('操作日志')->assertSee('查询不会写入日志');
     }
 }

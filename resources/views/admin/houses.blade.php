@@ -8,11 +8,11 @@
         <h1 class="text-2xl font-bold tracking-tight text-gray-950">房屋列表</h1>
         <div class="flex flex-wrap items-center gap-3">
             <button class="fi-btn fi-btn-gray" type="button" id="house-template">下载模板</button>
-            <label class="fi-btn fi-btn-gray">
+            <label class="fi-btn fi-btn-gray hidden" data-perm="houses.create">
                 导入 Excel
                 <input class="sr-only" id="house-import" type="file" accept=".xls,.xlsx">
             </label>
-            <a class="fi-btn fi-btn-primary" href="/admin/houses/create">新增房屋</a>
+            <a class="fi-btn fi-btn-primary hidden" data-perm="houses.create" href="/admin/houses/create">新增房屋</a>
         </div>
     </header>
     <div class="fi-notice-ok" id="notice" style="display:none"></div>

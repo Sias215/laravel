@@ -18,11 +18,15 @@
         return `<tr><td class="fi-empty" colspan="${cols}">${text}</td></tr>`;
     }
 
-    function actions(editAttr, editId, deleteAttr, deleteId) {
-        return `<div class="flex justify-end gap-2">
-            <button type="button" class="fi-btn fi-btn-gray" ${editAttr}="${editId}">编辑</button>
-            <button type="button" class="fi-btn fi-btn-danger" ${deleteAttr}="${deleteId}">删除</button>
-        </div>`;
+    function can(permission) {
+        return window.Admin.can ? window.Admin.can(permission) : false;
+    }
+
+    function actions(editAttr, editId, deleteAttr, deleteId, module) {
+        const edit = can(module + '.update') ? `<button type="button" class="fi-btn fi-btn-gray" ${editAttr}="${editId}">编辑</button>` : '';
+        const remove = can(module + '.delete') ? `<button type="button" class="fi-btn fi-btn-danger" ${deleteAttr}="${deleteId}">删除</button>` : '';
+        if (!edit && !remove) return '';
+        return `<div class="flex justify-end gap-2">${edit}${remove}</div>`;
     }
 
     function formData(form) {
@@ -95,7 +99,7 @@
                     <td>${esc(item.code || '—')}</td>
                     <td>${esc(item.total_floors)}</td>
                     <td>${statusText(item.status)}</td>
-                    <td>${actions('data-edit-building', item.id, 'data-delete-building', item.id)}</td>
+                    <td>${actions('data-edit-building', item.id, 'data-delete-building', item.id, 'buildings')}</td>
                 </tr>
             `).join('') || emptyRow(5, '还没有楼栋');
             table.querySelectorAll('[data-edit-building]').forEach((button) => {
@@ -229,7 +233,7 @@
                     <td>${textOrDash(item.water_meter)}</td>
                     <td>${textOrDash(item.house_type)}</td>
                     <td>${statusText(item.status)}</td>
-                    <td>${actions('data-edit-house', item.id, 'data-delete-house', item.id)}</td>
+                    <td>${actions('data-edit-house', item.id, 'data-delete-house', item.id, 'houses')}</td>
                 </tr>
             `).join('') || emptyRow(16, '还没有房屋');
             table.querySelectorAll('[data-edit-house]').forEach((button) => {
@@ -399,7 +403,7 @@
                     <td>${esc(item.charge_method === 'fixed' ? item.fixed_amount : item.unit_price)}</td>
                     <td>${yesNo(item.is_default)}</td>
                     <td>${statusText(item.status)}</td>
-                    <td>${actions('data-edit-fee', item.id, 'data-delete-fee', item.id)}</td>
+                    <td>${actions('data-edit-fee', item.id, 'data-delete-fee', item.id, 'fee_standards')}</td>
                 </tr>
             `).join('') || emptyRow(7, '还没有收费标准');
             table.querySelectorAll('[data-edit-fee]').forEach((button) => {
@@ -672,7 +676,7 @@
                     <td>${textOrDash(item.valid_until)}</td>
                     <td>${textOrDash(item.phone)}</td>
                     <td>${textOrDash(item.remark)}</td>
-                    <td>${actions('data-edit-vehicle', item.id, 'data-delete-vehicle', item.id)}</td>
+                    <td>${actions('data-edit-vehicle', item.id, 'data-delete-vehicle', item.id, 'vehicles')}</td>
                 </tr>
             `).join('') || emptyRow(6, '还没有车辆');
             table.querySelectorAll('[data-edit-vehicle]').forEach((button) => {
@@ -770,5 +774,256 @@
         });
     }
 
-    window.AdminPages = { buildings, buildingCreate, houses, houseCreate, vehicles, vehicleCreate, fees, feeCreate, bills, payments, arrears };
+    async function accounts() {
+        const table = document.querySelector('#account-table tbody');
+        const pagerBox = document.getElementById('account-pager');
+        const form = document.getElementById('account-form');
+        const dialog = document.getElementById('account-modal');
+        const passwordDialog = document.getElementById('password-modal');
+        const passwordForm = document.getElementById('password-form');
+        let page = 1;
+        let roles = [];
+        bindModal(dialog);
+        bindModal(passwordDialog);
+
+        roles = await fetchAll('/api/admin/roles');
+        form.role_id.innerHTML = roles.map((role) => `<option value="${role.id}">${esc(role.name)}${Number(role.status) === 1 ? '' : '（停用）'}</option>`).join('');
+
+        function openAccount(item) {
+            form.id.value = item ? item.id : '';
+            form.name.value = item ? item.name : '';
+            form.username.value = item ? item.username : '';
+            form.username.readOnly = !!item;
+            form.password.value = '';
+            form.password.required = !item;
+            document.getElementById('account-password-field').classList.toggle('hidden', !!item);
+            form.role_id.value = item && item.role ? item.role.id : (roles[0] ? roles[0].id : '');
+            form.status.value = item ? item.status : 1;
+            document.getElementById('account-modal-title').textContent = item ? '编辑账户' : '新增账户';
+            dialog.showModal();
+        }
+
+        async function load(nextPage) {
+            page = nextPage || page;
+            const keyword = document.getElementById('account-keyword').value.trim();
+            const payload = await request('/api/admin/accounts?per_page=15&page=' + page + '&keyword=' + encodeURIComponent(keyword));
+            table.innerHTML = payload.data.list.map((item) => `
+                <tr>
+                    <td>${esc(item.name)}</td>
+                    <td>${esc(item.username)}</td>
+                    <td>${item.is_super ? '超级管理员' : esc(item.role ? item.role.name : '未分配')}</td>
+                    <td>${statusText(item.status)}</td>
+                    <td>${esc(item.last_login_at || '—')}</td>
+                    <td>
+                        <div class="flex justify-end gap-2">
+                            ${item.is_super ? '' : `<button type="button" class="fi-btn fi-btn-gray" data-edit-account="${item.id}">编辑</button>`}
+                            <button type="button" class="fi-btn fi-btn-gray" data-password-account="${item.id}">重置密码</button>
+                            ${item.is_super ? '' : `<button type="button" class="fi-btn fi-btn-danger" data-delete-account="${item.id}">删除</button>`}
+                        </div>
+                    </td>
+                </tr>
+            `).join('') || emptyRow(6, roles.length ? '还没有其他账户' : '请先新增角色');
+            table.querySelectorAll('[data-edit-account]').forEach((button) => {
+                button.addEventListener('click', () => {
+                    openAccount(payload.data.list.find((row) => String(row.id) === button.dataset.editAccount));
+                });
+            });
+            table.querySelectorAll('[data-password-account]').forEach((button) => {
+                button.addEventListener('click', () => {
+                    const item = payload.data.list.find((row) => String(row.id) === button.dataset.passwordAccount);
+                    passwordForm.id.value = item.id;
+                    passwordForm.password.value = '';
+                    document.getElementById('password-account').textContent = item.name + '（' + item.username + '）';
+                    passwordDialog.showModal();
+                });
+            });
+            table.querySelectorAll('[data-delete-account]').forEach((button) => {
+                button.addEventListener('click', async () => {
+                    if (!window.confirm('删除这个账户？')) return;
+                    try {
+                        await request('/api/admin/accounts/' + button.dataset.deleteAccount, { method: 'DELETE' });
+                        notify('账户已删除');
+                        await load(page);
+                    } catch (error) {
+                        notify(error.message, true);
+                    }
+                });
+            });
+            pager(pagerBox, payload.data.pagination, load);
+        }
+
+        document.getElementById('account-create').addEventListener('click', () => {
+            if (!roles.length) {
+                notify('请先新增角色', true);
+                return;
+            }
+            openAccount(null);
+        });
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const body = formData(form);
+            const id = body.id || '';
+            body.role_id = Number(body.role_id);
+            body.status = Number(body.status);
+            delete body.id;
+            if (id) delete body.password;
+            try {
+                await request('/api/admin/accounts' + (id ? '/' + id : ''), {
+                    method: id ? 'PUT' : 'POST',
+                    body: JSON.stringify(body),
+                });
+                dialog.close();
+                notify(id ? '账户已更新' : '账户已新增');
+                await load(1);
+            } catch (error) {
+                notify(error.message, true);
+            }
+        });
+        passwordForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            try {
+                await request('/api/admin/accounts/' + passwordForm.id.value + '/password', {
+                    method: 'PATCH',
+                    body: JSON.stringify({ password: passwordForm.password.value }),
+                });
+                passwordDialog.close();
+                notify('密码已重置');
+            } catch (error) {
+                notify(error.message, true);
+            }
+        });
+        document.getElementById('account-search').addEventListener('click', () => load(1).catch((error) => notify(error.message, true)));
+        await load(1);
+    }
+
+    async function roles() {
+        const table = document.querySelector('#role-table tbody');
+        const pagerBox = document.getElementById('role-pager');
+        const form = document.getElementById('role-form');
+        const dialog = document.getElementById('role-modal');
+        const permissionBox = document.getElementById('role-permissions');
+        let page = 1;
+        bindModal(dialog);
+
+        const catalog = await request('/api/admin/permissions');
+        permissionBox.innerHTML = (catalog.data || []).map((group) => `
+            <section>
+                <h3 class="text-sm font-semibold text-gray-950">${esc(group.label)}</h3>
+                <div class="mt-2 flex flex-wrap gap-4">
+                    ${group.items.map((item) => `<label class="fi-check"><input type="checkbox" value="${esc(item.key)}"> ${esc(item.label)}</label>`).join('')}
+                </div>
+            </section>
+        `).join('');
+
+        function openRole(item) {
+            form.id.value = item ? item.id : '';
+            form.name.value = item ? item.name : '';
+            form.remark.value = item ? (item.remark || '') : '';
+            form.status.value = item ? item.status : 1;
+            const selected = new Set(item ? item.permissions : []);
+            permissionBox.querySelectorAll('input').forEach((input) => {
+                input.checked = selected.has(input.value);
+            });
+            document.getElementById('role-modal-title').textContent = item ? '编辑角色' : '新增角色';
+            dialog.showModal();
+        }
+
+        async function load(nextPage) {
+            page = nextPage || page;
+            const keyword = document.getElementById('role-keyword').value.trim();
+            const payload = await request('/api/admin/roles?per_page=15&page=' + page + '&keyword=' + encodeURIComponent(keyword));
+            table.innerHTML = payload.data.list.map((item) => `
+                <tr>
+                    <td>${esc(item.name)}</td>
+                    <td>${item.permissions.length} 项</td>
+                    <td>${esc(item.account_count)}</td>
+                    <td>${statusText(item.status)}</td>
+                    <td>
+                        <div class="flex justify-end gap-2">
+                            <button type="button" class="fi-btn fi-btn-gray" data-edit-role="${item.id}">编辑</button>
+                            <button type="button" class="fi-btn fi-btn-danger" data-delete-role="${item.id}">删除</button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('') || emptyRow(5, '还没有角色');
+            table.querySelectorAll('[data-edit-role]').forEach((button) => {
+                button.addEventListener('click', () => {
+                    openRole(payload.data.list.find((row) => String(row.id) === button.dataset.editRole));
+                });
+            });
+            table.querySelectorAll('[data-delete-role]').forEach((button) => {
+                button.addEventListener('click', async () => {
+                    if (!window.confirm('删除这个角色？')) return;
+                    try {
+                        await request('/api/admin/roles/' + button.dataset.deleteRole, { method: 'DELETE' });
+                        notify('角色已删除');
+                        await load(page);
+                    } catch (error) {
+                        notify(error.message, true);
+                    }
+                });
+            });
+            pager(pagerBox, payload.data.pagination, load);
+        }
+
+        document.getElementById('role-create').addEventListener('click', () => openRole(null));
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const body = formData(form);
+            const id = body.id || '';
+            body.status = Number(body.status);
+            body.permissions = [...permissionBox.querySelectorAll('input:checked')].map((input) => input.value);
+            if (body.remark === '') body.remark = null;
+            delete body.id;
+            try {
+                await request('/api/admin/roles' + (id ? '/' + id : ''), {
+                    method: id ? 'PUT' : 'POST',
+                    body: JSON.stringify(body),
+                });
+                dialog.close();
+                notify(id ? '角色已更新' : '角色已新增');
+                await load(1);
+            } catch (error) {
+                notify(error.message, true);
+            }
+        });
+        document.getElementById('role-search').addEventListener('click', () => load(1).catch((error) => notify(error.message, true)));
+        await load(1);
+    }
+
+    async function operationLogs() {
+        const table = document.querySelector('#log-table tbody');
+        const pagerBox = document.getElementById('log-pager');
+        let page = 1;
+
+        async function load(nextPage) {
+            page = nextPage || page;
+            const params = new URLSearchParams({
+                page: String(page),
+                per_page: '15',
+                keyword: document.getElementById('log-keyword').value.trim(),
+                module: document.getElementById('log-module').value,
+                action: document.getElementById('log-action').value,
+                date_from: document.getElementById('log-from').value,
+                date_to: document.getElementById('log-to').value,
+            });
+            const payload = await request('/api/admin/operation-logs?' + params.toString());
+            table.innerHTML = payload.data.list.map((item) => `
+                <tr>
+                    <td>${esc(item.created_at || '—')}</td>
+                    <td>${esc(item.admin_name)}<span class="block text-xs text-gray-500">${esc(item.username)}</span></td>
+                    <td>${esc(item.module_label)}</td>
+                    <td>${esc(item.action_label)}</td>
+                    <td>${esc(item.summary)}</td>
+                    <td>${esc(item.ip || '—')}</td>
+                </tr>
+            `).join('') || emptyRow(6, '还没有操作记录');
+            pager(pagerBox, payload.data.pagination, load);
+        }
+
+        document.getElementById('log-search').addEventListener('click', () => load(1).catch((error) => notify(error.message, true)));
+        await load(1);
+    }
+
+    window.AdminPages = { buildings, buildingCreate, houses, houseCreate, vehicles, vehicleCreate, fees, feeCreate, bills, payments, arrears, accounts, roles, operationLogs };
 })();

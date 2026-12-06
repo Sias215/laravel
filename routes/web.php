@@ -18,3 +18,6 @@ Route::get('/admin/fee-standards/create', [PageController::class, 'feeCreate'])-
 Route::get('/admin/bills', [PageController::class, 'bills'])->name('admin.bills');
 Route::get('/admin/payments', [PageController::class, 'payments'])->name('admin.payments');
 Route::get('/admin/arrears', [PageController::class, 'arrears'])->name('admin.arrears');
+Route::get('/admin/accounts', [PageController::class, 'accounts'])->name('admin.accounts');
+Route::get('/admin/roles', [PageController::class, 'roles'])->name('admin.roles');
+Route::get('/admin/operation-logs', [PageController::class, 'operationLogs'])->name('admin.operation-logs');

@@ -20,6 +20,12 @@
     @case('card')
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5.25" width="18" height="13.5" rx="1.5" stroke="currentColor" stroke-width="1.6"/><path d="M3 9.75h18M7 14.25h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
         @break
+    @case('users')
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15.75 8.25a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.5 19.5a5.25 5.25 0 0 1 10.5 0M17.25 11.25a3 3 0 1 0-1.2-5.75M18.75 19.5a4.5 4.5 0 0 0-3-4.24" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        @break
+    @case('scroll')
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7.5 4.5h9A1.5 1.5 0 0 1 18 6v12.75l-1.5-1.125L15 18.75l-1.5-1.125L12 18.75l-1.5-1.125L9 18.75l-1.5-1.125L6 18.75V6a1.5 1.5 0 0 1 1.5-1.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 8.25h6M9 11.25h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        @break
     @default
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8.25 4.5h7.5A1.5 1.5 0 0 1 17.25 6v13.5L12 16.5l-5.25 3V6a1.5 1.5 0 0 1 1.5-1.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
 @endswitch

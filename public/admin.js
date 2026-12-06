@@ -112,10 +112,46 @@
 
         try {
             const me = await request('/api/admin/me');
+            window.Admin.profile = me.data;
+            window.Admin.can = (permission) => {
+                if (permission === 'super') return !!me.data.is_super;
+                if (me.data.is_super) return true;
+                return (me.data.permissions || []).includes(permission);
+            };
             document.getElementById('admin-name').textContent = me.data.name;
             const avatar = document.getElementById('admin-avatar');
             if (avatar && me.data.name) avatar.textContent = String(me.data.name).slice(0, 1);
+            document.querySelectorAll('[data-perm]').forEach((el) => {
+                el.classList.toggle('hidden', !window.Admin.can(el.dataset.perm));
+            });
+            document.querySelectorAll('[data-super-only]').forEach((el) => {
+                el.classList.toggle('hidden', !window.Admin.can('super'));
+            });
+            document.querySelectorAll('details[data-nav-group]').forEach((group) => {
+                const gated = [...group.querySelectorAll('[data-perm],[data-super-only]')];
+                group.classList.toggle('hidden', gated.length > 0 && gated.every((el) => el.classList.contains('hidden')));
+            });
             const page = app.dataset.page;
+            const pagePermission = {
+                buildings: 'buildings.view',
+                buildingCreate: 'buildings.create',
+                houses: 'houses.view',
+                houseCreate: 'houses.create',
+                vehicles: 'vehicles.view',
+                vehicleCreate: 'vehicles.create',
+                fees: 'fee_standards.view',
+                feeCreate: 'fee_standards.create',
+                bills: 'bills.create',
+                payments: 'payments.view',
+                arrears: 'arrears.view',
+                accounts: 'super',
+                roles: 'super',
+                operationLogs: 'logs.view',
+            };
+            if (page && pagePermission[page] && !window.Admin.can(pagePermission[page])) {
+                notify(pagePermission[page] === 'super' ? '仅超级管理员可操作' : '没有操作权限', true);
+                return;
+            }
             if (page && window.AdminPages && window.AdminPages[page]) {
                 await window.AdminPages[page]();
             }

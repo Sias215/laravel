@@ -8,11 +8,11 @@
         <h1 class="text-2xl font-bold tracking-tight text-gray-950">车辆列表</h1>
         <div class="flex flex-wrap items-center gap-3">
             <button class="fi-btn fi-btn-gray" type="button" id="vehicle-template">下载模板</button>
-            <label class="fi-btn fi-btn-gray">
+            <label class="fi-btn fi-btn-gray hidden" data-perm="vehicles.create">
                 导入 Excel
                 <input class="sr-only" id="vehicle-import" type="file" accept=".xls,.xlsx">
             </label>
-            <a class="fi-btn fi-btn-primary" href="/admin/vehicles/create">新增车辆</a>
+            <a class="fi-btn fi-btn-primary hidden" data-perm="vehicles.create" href="/admin/vehicles/create">新增车辆</a>
         </div>
     </header>
     <div class="fi-notice-ok" id="notice" style="display:none"></div>

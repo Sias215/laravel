@@ -1,12 +1,15 @@
 <?php
 
+use App\Http\Controllers\Admin\AccountController;
 use App\Http\Controllers\Admin\ArrearsController;
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\BillController;
 use App\Http\Controllers\Admin\BuildingController;
 use App\Http\Controllers\Admin\FeeStandardController;
 use App\Http\Controllers\Admin\HouseController;
+use App\Http\Controllers\Admin\OperationLogController;
 use App\Http\Controllers\Admin\PaymentController;
+use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\VehicleController;
 use App\Support\ApiResponse;
 use Illuminate\Support\Facades\Route;
@@ -20,9 +23,19 @@ php artisan config:clear
 
 Route::post('/admin/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
 
-Route::middleware('admin.jwt')->group(function () {
+Route::middleware(['admin.jwt', 'admin.permission', 'admin.audit'])->group(function () {
     Route::get('/admin/me', [AuthController::class, 'me']);
     Route::post('/admin/logout', [AuthController::class, 'logout']);
+
+    Route::get('admin/permissions', [RoleController::class, 'permissions']);
+    Route::apiResource('admin/roles', RoleController::class)
+        ->missing(fn () => ApiResponse::error('角色不存在', 404));
+    Route::patch('admin/accounts/{account}/password', [AccountController::class, 'password'])
+        ->missing(fn () => ApiResponse::error('账户不存在', 404));
+    Route::apiResource('admin/accounts', AccountController::class)
+        ->parameters(['accounts' => 'account'])
+        ->missing(fn () => ApiResponse::error('账户不存在', 404));
+    Route::get('admin/operation-logs', [OperationLogController::class, 'index']);
 
     Route::apiResource('admin/buildings', BuildingController::class);
     Route::get('admin/houses/import-template', [HouseController::class, 'template']);

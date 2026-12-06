@@ -71,4 +71,19 @@ class PageController extends Controller
     {
         return view('admin.arrears');
     }
+
+    public function accounts(): View
+    {
+        return view('admin.accounts');
+    }
+
+    public function roles(): View
+    {
+        return view('admin.roles');
+    }
+
+    public function operationLogs(): View
+    {
+        return view('admin.operation-logs');
+    }
 }

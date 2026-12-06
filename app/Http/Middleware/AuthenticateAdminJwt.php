@@ -37,6 +37,7 @@ class AuthenticateAdminJwt
             return $this->unauthorized('登录已失效，请重新登录');
         }
 
+        $admin->load('assignment.role.permissions');
         $request->attributes->set('admin', $admin);
         $request->setUserResolver(static fn () => $admin);
 

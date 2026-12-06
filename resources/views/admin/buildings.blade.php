@@ -6,7 +6,7 @@
 @section('content')
     <header class="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-bold tracking-tight text-gray-950">楼栋列表</h1>
-        <a class="fi-btn fi-btn-primary" href="/admin/buildings/create">新增楼栋</a>
+        <a class="fi-btn fi-btn-primary hidden" data-perm="buildings.create" href="/admin/buildings/create">新增楼栋</a>
     </header>
     <div class="fi-notice-ok" id="notice" style="display:none"></div>
     <section class="fi-section">

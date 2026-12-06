@@ -14,7 +14,7 @@
         <form id="bill-form" class="grid gap-6 p-6">
             <label class="fi-label max-w-xs">年份<input class="fi-input" id="bill-year" type="number" min="2000" max="2100" value="{{ now()->year }}" required></label>
             <div class="grid gap-2" id="standard-checks"></div>
-            <button class="fi-btn fi-btn-primary justify-self-start" type="submit">生成账单</button>
+            <button class="fi-btn fi-btn-primary hidden justify-self-start" data-perm="bills.create" type="submit">生成账单</button>
         </form>
     </section>
 @endsection

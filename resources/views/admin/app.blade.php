@@ -9,8 +9,8 @@
                 'icon' => 'building',
                 'open' => request()->is('admin/buildings', 'admin/buildings/*'),
                 'children' => [
-                    ['href' => '/admin/buildings', 'label' => '楼栋列表', 'active' => request()->is('admin/buildings')],
-                    ['href' => '/admin/buildings/create', 'label' => '新增楼栋', 'active' => request()->is('admin/buildings/create')],
+                    ['href' => '/admin/buildings', 'label' => '楼栋列表', 'active' => request()->is('admin/buildings'), 'perm' => 'buildings.view'],
+                    ['href' => '/admin/buildings/create', 'label' => '新增楼栋', 'active' => request()->is('admin/buildings/create'), 'perm' => 'buildings.create'],
                 ],
             ],
             [
@@ -18,8 +18,8 @@
                 'icon' => 'house',
                 'open' => request()->is('admin/houses', 'admin/houses/*'),
                 'children' => [
-                    ['href' => '/admin/houses', 'label' => '房屋列表', 'active' => request()->is('admin/houses')],
-                    ['href' => '/admin/houses/create', 'label' => '新增房屋', 'active' => request()->is('admin/houses/create')],
+                    ['href' => '/admin/houses', 'label' => '房屋列表', 'active' => request()->is('admin/houses'), 'perm' => 'houses.view'],
+                    ['href' => '/admin/houses/create', 'label' => '新增房屋', 'active' => request()->is('admin/houses/create'), 'perm' => 'houses.create'],
                 ],
             ],
             [
@@ -27,8 +27,8 @@
                 'icon' => 'car',
                 'open' => request()->is('admin/vehicles', 'admin/vehicles/*'),
                 'children' => [
-                    ['href' => '/admin/vehicles', 'label' => '车辆列表', 'active' => request()->is('admin/vehicles')],
-                    ['href' => '/admin/vehicles/create', 'label' => '新增车辆', 'active' => request()->is('admin/vehicles/create')],
+                    ['href' => '/admin/vehicles', 'label' => '车辆列表', 'active' => request()->is('admin/vehicles'), 'perm' => 'vehicles.view'],
+                    ['href' => '/admin/vehicles/create', 'label' => '新增车辆', 'active' => request()->is('admin/vehicles/create'), 'perm' => 'vehicles.create'],
                 ],
             ],
             [
@@ -36,13 +36,23 @@
                 'icon' => 'banknotes',
                 'open' => request()->is('admin/fee-standards', 'admin/fee-standards/*'),
                 'children' => [
-                    ['href' => '/admin/fee-standards', 'label' => '标准列表', 'active' => request()->is('admin/fee-standards')],
-                    ['href' => '/admin/fee-standards/create', 'label' => '新增标准', 'active' => request()->is('admin/fee-standards/create')],
+                    ['href' => '/admin/fee-standards', 'label' => '标准列表', 'active' => request()->is('admin/fee-standards'), 'perm' => 'fee_standards.view'],
+                    ['href' => '/admin/fee-standards/create', 'label' => '新增标准', 'active' => request()->is('admin/fee-standards/create'), 'perm' => 'fee_standards.create'],
                 ],
             ],
-            ['href' => '/admin/bills', 'label' => '全年账单', 'active' => request()->is('admin/bills'), 'icon' => 'calendar'],
-            ['href' => '/admin/payments', 'label' => '缴费', 'active' => request()->is('admin/payments'), 'icon' => 'card'],
-            ['href' => '/admin/arrears', 'label' => '欠费查询', 'active' => request()->is('admin/arrears'), 'icon' => 'clipboard'],
+            ['href' => '/admin/bills', 'label' => '全年账单', 'active' => request()->is('admin/bills'), 'icon' => 'calendar', 'perm' => 'bills.create'],
+            ['href' => '/admin/payments', 'label' => '缴费', 'active' => request()->is('admin/payments'), 'icon' => 'card', 'perm' => 'payments.view'],
+            ['href' => '/admin/arrears', 'label' => '欠费查询', 'active' => request()->is('admin/arrears'), 'icon' => 'clipboard', 'perm' => 'arrears.view'],
+            [
+                'label' => '系统管理',
+                'icon' => 'users',
+                'open' => request()->is('admin/accounts', 'admin/roles'),
+                'children' => [
+                    ['href' => '/admin/accounts', 'label' => '账户管理', 'active' => request()->is('admin/accounts'), 'super' => true],
+                    ['href' => '/admin/roles', 'label' => '角色权限', 'active' => request()->is('admin/roles'), 'super' => true],
+                ],
+            ],
+            ['href' => '/admin/operation-logs', 'label' => '操作日志', 'active' => request()->is('admin/operation-logs'), 'icon' => 'scroll', 'perm' => 'logs.view'],
         ];
     @endphp
     <div class="app min-h-screen bg-gray-50" data-auth="required" data-page="@yield('page')">
@@ -61,7 +71,7 @@
             <nav class="flex flex-1 flex-col gap-y-1 overflow-y-auto px-4 py-4">
                 @foreach ($nav as $item)
                     @if (! empty($item['children']))
-                        <details class="fi-nav-group" @if ($item['open']) open @endif>
+                        <details class="fi-nav-group hidden" data-nav-group @if ($item['open']) open @endif>
                             <summary class="fi-sidebar-item">
                                 @include('admin.partials.nav-icon', ['icon' => $item['icon']])
                                 {{ $item['label'] }}
@@ -69,12 +79,12 @@
                             </summary>
                             <div class="fi-nav-children">
                                 @foreach ($item['children'] as $child)
-                                    <a href="{{ $child['href'] }}" @class(['fi-nav-sub', 'active' => $child['active']]) @if ($child['active']) aria-current="page" @endif>{{ $child['label'] }}</a>
+                                    <a href="{{ $child['href'] }}" @class(['fi-nav-sub', 'active' => $child['active'], 'hidden' => ! empty($child['perm']) || ! empty($child['super'])]) @if ($child['active']) aria-current="page" @endif @if (! empty($child['perm'])) data-perm="{{ $child['perm'] }}" @endif @if (! empty($child['super'])) data-super-only @endif>{{ $child['label'] }}</a>
                                 @endforeach
                             </div>
                         </details>
                     @else
-                        <a href="{{ $item['href'] }}" @class(['fi-sidebar-item', 'active' => $item['active']]) @if ($item['active']) aria-current="page" @endif>
+                        <a href="{{ $item['href'] }}" @class(['fi-sidebar-item', 'active' => $item['active'], 'hidden' => ! empty($item['perm']) || ! empty($item['super'])]) @if ($item['active']) aria-current="page" @endif @if (! empty($item['perm'])) data-perm="{{ $item['perm'] }}" @endif @if (! empty($item['super'])) data-super-only @endif>
                             @include('admin.partials.nav-icon', ['icon' => $item['icon']])
                             {{ $item['label'] }}
                         </a>

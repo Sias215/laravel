@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\PermissionCatalog;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 
 /*
@@ -56,8 +58,57 @@ class Admin extends Authenticatable
         ];
     }
 
+    public function assignment(): HasOne
+    {
+        return $this->hasOne(AdminRole::class);
+    }
+
     public function isEnabled(): bool
     {
         return (int) $this->status === 1;
+    }
+
+    public function isSuper(): bool
+    {
+        return $this->username === 'admin';
+    }
+
+    public function hasPermission(string $key): bool
+    {
+        if ($this->isSuper()) {
+            return true;
+        }
+
+        $role = $this->assignment?->role;
+        if ($role === null || ! $role->isEnabled()) {
+            return false;
+        }
+
+        $permissions = $role->relationLoaded('permissions')
+            ? $role->permissions
+            : $role->permissions()->get();
+
+        return $permissions->contains('permission', $key);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function permissionKeys(): array
+    {
+        if ($this->isSuper()) {
+            return PermissionCatalog::keys();
+        }
+
+        $role = $this->assignment?->role;
+        if ($role === null || ! $role->isEnabled()) {
+            return [];
+        }
+
+        $permissions = $role->relationLoaded('permissions')
+            ? $role->permissions
+            : $role->permissions()->get();
+
+        return $permissions->pluck('permission')->values()->all();
     }
 }

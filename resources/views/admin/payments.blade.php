@@ -41,7 +41,7 @@
                     </label>
                     <label class="fi-label sm:col-span-2">备注<input class="fi-input" id="pay-remark" maxlength="255"></label>
                     <div class="flex flex-wrap gap-3 sm:col-span-2">
-                        <button class="fi-btn fi-btn-primary" type="submit">确认缴费</button>
+                        <button class="fi-btn fi-btn-primary hidden" data-perm="payments.create" type="submit">确认缴费</button>
                         <button class="fi-btn fi-btn-gray" type="button" id="receipt-download" hidden>下载收据</button>
                     </div>
                 </div>
