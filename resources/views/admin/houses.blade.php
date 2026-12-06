@@ -20,7 +20,7 @@
         <div class="fi-section-header">
             <h2>房屋</h2>
             <div class="flex flex-wrap gap-3">
-                <select class="fi-input w-full sm:w-36" id="house-building-filter" data-building-options data-placeholder="全部楼栋"></select>
+                <select class="fi-input" id="house-building-filter" data-building-options data-placeholder="全部楼栋"></select>
                 <input class="fi-input w-full sm:w-28" id="house-room-filter" placeholder="房号">
                 <input class="fi-input w-full sm:w-32" id="house-owner-filter" placeholder="业主姓名">
                 <button class="fi-btn fi-btn-gray" type="button" id="house-search">查询</button>

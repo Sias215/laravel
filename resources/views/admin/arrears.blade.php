@@ -14,8 +14,8 @@
             <div class="flex flex-wrap items-center gap-3">
                 <input class="fi-input w-full sm:w-24" id="arrears-year" type="number" min="2000" max="2100" placeholder="年份" value="{{ now()->year }}">
                 <input class="fi-input w-full sm:w-20" id="arrears-month" type="number" min="1" max="12" placeholder="月份">
-                <select class="fi-input w-full sm:w-36" id="arrears-building" data-building-options data-placeholder="全部楼栋"></select>
-                <select class="fi-input w-full sm:w-32" id="arrears-type">
+                <select class="fi-input" id="arrears-building" data-building-options data-placeholder="全部楼栋"></select>
+                <select class="fi-input" id="arrears-type">
                     <option value="">全部类型</option>
                     <option value="house">房屋</option>
                     <option value="vehicle">车辆</option>

@@ -14,7 +14,7 @@
             <h2>记录</h2>
             <div class="flex flex-wrap gap-3">
                 <input class="fi-input w-full sm:w-48" id="log-keyword" placeholder="账户、账号或说明">
-                <select class="fi-input w-full sm:w-36" id="log-module">
+                <select class="fi-input" id="log-module">
                     <option value="">全部模块</option>
                     <option value="accounts">账户管理</option>
                     <option value="roles">角色管理</option>
@@ -25,7 +25,7 @@
                     <option value="fee_standards">收费标准</option>
                     <option value="payments">缴费管理</option>
                 </select>
-                <select class="fi-input w-full sm:w-28" id="log-action">
+                <select class="fi-input" id="log-action">
                     <option value="">全部类型</option>
                     <option value="create">新增</option>
                     <option value="update">修改</option>

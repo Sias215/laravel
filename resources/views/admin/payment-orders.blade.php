@@ -17,7 +17,7 @@
                     <button class="fi-btn fi-btn-primary" type="button" id="orders-unpaid" data-order-status="unpaid">未缴费</button>
                     <button class="fi-btn fi-btn-gray" type="button" id="orders-paid" data-order-status="paid">已缴费</button>
                 </div>
-                <select class="fi-input w-full sm:w-32" id="orders-type">
+                <select class="fi-input" id="orders-type">
                     <option value="">全部类型</option>
                     <option value="house">房屋</option>
                     <option value="vehicle">车辆</option>
