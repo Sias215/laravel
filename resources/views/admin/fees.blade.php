@@ -6,7 +6,13 @@
 @section('content')
     <header class="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-bold tracking-tight text-gray-950">收费标准</h1>
-        <a class="fi-btn fi-btn-primary hidden" data-perm="fee_standards.create" href="/admin/fee-standards/create">新增标准</a>
+        <div class="flex flex-wrap items-center gap-3">
+            <label class="fi-label">账单月份
+                <input class="fi-input" id="fee-month" type="month" value="{{ now()->format('Y-m') }}">
+            </label>
+            <button class="fi-btn fi-btn-primary hidden" data-perm="fee_standards.create" type="button" id="fee-generate">生成待缴费订单</button>
+            <a class="fi-btn fi-btn-primary hidden" data-perm="fee_standards.create" href="/admin/fee-standards/create">新增标准</a>
+        </div>
     </header>
     <div class="fi-notice-ok" id="notice" style="display:none"></div>
     <section class="fi-section">
@@ -19,7 +25,7 @@
         </div>
         <div class="fi-ta overflow-x-auto">
             <table class="w-full divide-y divide-gray-200 text-start" id="fee-table">
-                <thead class="bg-gray-50"><tr><th>名称</th><th>类型</th><th>计费</th><th>金额</th><th>全年生成</th><th>状态</th><th></th></tr></thead>
+                <thead class="bg-gray-50"><tr><th>名称</th><th>关联对象</th><th>计费</th><th>金额</th><th>状态</th><th></th></tr></thead>
                 <tbody class="divide-y divide-gray-200"></tbody>
             </table>
         </div>

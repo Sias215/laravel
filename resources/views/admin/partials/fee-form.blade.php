@@ -2,30 +2,21 @@
     @if (($mode ?? 'create') === 'edit')
         <input type="hidden" name="id">
     @endif
+    <input type="hidden" name="charge_method" value="area">
     <label class="fi-label">名称<input class="fi-input" name="name" required maxlength="50"></label>
-    <label class="fi-label">类型
+    <label class="fi-label">关联对象
         <select class="fi-input" name="type">
-            <option value="property">物业费</option>
-            <option value="garbage">垃圾费</option>
-            <option value="parking">停车费</option>
-            <option value="other">其他</option>
+            <option value="house">房屋</option>
+            <option value="storefront">门面房</option>
+            <option value="vehicle">车辆</option>
         </select>
     </label>
-    <label class="fi-label">计费方式
-        <select class="fi-input" name="charge_method">
-            <option value="area">按面积</option>
-            <option value="fixed">固定金额</option>
-            <option value="quantity">按数量</option>
-        </select>
-    </label>
+    <label class="fi-label" data-unit-price>单价（元/平方米）<input class="fi-input" name="unit_price" type="number" min="0" step="0.01"></label>
+    <label class="fi-label" data-fixed-amount hidden>每月金额<input class="fi-input" name="fixed_amount" type="number" min="0" step="0.01"></label>
     <label class="fi-label">状态
         <select class="fi-input" name="status"><option value="1">启用</option><option value="0">停用</option></select>
     </label>
-    <label class="fi-label" data-unit-price>单价<input class="fi-input" name="unit_price" type="number" min="0" step="0.01"></label>
-    <label class="fi-label" data-fixed-amount hidden>固定金额<input class="fi-input" name="fixed_amount" type="number" min="0" step="0.01"></label>
-    <label class="fi-label">生效日期<input class="fi-input" name="effective_date" type="date" required></label>
-    <label class="fi-label">失效日期<input class="fi-input" name="expire_date" type="date"></label>
-    <label class="fi-check sm:col-span-2"><input name="is_default" type="checkbox"> 参与全年生成</label>
+    <p class="text-sm leading-6 text-gray-500 sm:col-span-2">房屋和门面房按面积乘单价生成，车辆按每月固定金额生成。在标准列表选择月份后生成当月待缴费订单。</p>
     <div class="flex flex-wrap gap-3 sm:col-span-2">
         <button class="fi-btn fi-btn-primary" id="{{ $submitId }}" type="submit">{{ $submitLabel }}</button>
         {{ $extra ?? '' }}

@@ -32,7 +32,7 @@ class ArrearsExport implements FromQuery, WithHeadings, WithMapping
      */
     public function headings(): array
     {
-        return ['楼栋-房号', '业主姓名', '费用名称', '应收金额', '最晚缴费日', '逾期天数'];
+        return ['对象', '名称', '费用名称', '应收金额', '最晚缴费日', '逾期天数'];
     }
 
     /**
@@ -44,7 +44,7 @@ class ArrearsExport implements FromQuery, WithHeadings, WithMapping
         $row = app(ArrearsQuery::class)->present($bill);
 
         return [
-            $row['house_label'],
+            $row['subject_label'],
             $row['owner_name'],
             $row['fee_name'],
             $row['amount'],

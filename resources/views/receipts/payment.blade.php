@@ -122,13 +122,13 @@
 
     <table class="meta">
         <tr>
-            <td>房间代码：{{ $roomCode }}</td>
-            <td>房间面积：{{ $area }}</td>
+            <td>{{ $codeLabel }}：{{ $code }}</td>
+            <td>{{ $metricLabel }}：{{ $metric }}</td>
             <td class="right">票据号码：{{ $receiptNo }}</td>
         </tr>
         <tr>
             <td>收款方式：{{ $paymentMethod }}</td>
-            <td>客户名称：{{ $ownerName }}</td>
+            <td>{{ $nameLabel }}：{{ $name }}</td>
             <td class="right">开票日期：{{ $issuedOn }}</td>
         </tr>
     </table>

@@ -5,11 +5,13 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 /*
 CREATE TABLE `bills` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键',
-  `house_id` bigint unsigned NOT NULL COMMENT '房屋',
+  `subject_type` varchar(20) NOT NULL COMMENT '对象：house房屋 vehicle车辆 storefront门面房',
+  `subject_id` bigint unsigned NOT NULL COMMENT '对象主键',
   `fee_standard_id` bigint unsigned NOT NULL COMMENT '收费标准',
   `year` smallint unsigned NOT NULL COMMENT '账单年份',
   `month` tinyint unsigned NOT NULL COMMENT '账单月份',
@@ -22,10 +24,10 @@ CREATE TABLE `bills` (
   `created_at` timestamp NULL DEFAULT NULL COMMENT '创建时间',
   `updated_at` timestamp NULL DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `bills_period_unique` (`house_id`, `fee_standard_id`, `year`, `month`),
+  UNIQUE KEY `bills_period_unique` (`subject_type`, `subject_id`, `fee_standard_id`, `year`, `month`),
+  KEY `bills_subject_index` (`subject_type`, `subject_id`),
   KEY `bills_year_month_index` (`year`, `month`),
   KEY `bills_status_index` (`status`),
-  CONSTRAINT `bills_house_id_foreign` FOREIGN KEY (`house_id`) REFERENCES `houses` (`id`),
   CONSTRAINT `bills_fee_standard_id_foreign` FOREIGN KEY (`fee_standard_id`) REFERENCES `fee_standards` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='账单';
 */
@@ -46,7 +48,8 @@ class Bill extends Model
      * @var list<string>
      */
     protected $fillable = [
-        'house_id',
+        'subject_type',
+        'subject_id',
         'fee_standard_id',
         'year',
         'month',
@@ -64,7 +67,7 @@ class Bill extends Model
     protected function casts(): array
     {
         return [
-            'house_id' => 'integer',
+            'subject_id' => 'integer',
             'fee_standard_id' => 'integer',
             'year' => 'integer',
             'month' => 'integer',
@@ -76,9 +79,9 @@ class Bill extends Model
         ];
     }
 
-    public function house(): BelongsTo
+    public function subject(): MorphTo
     {
-        return $this->belongsTo(House::class);
+        return $this->morphTo();
     }
 
     public function feeStandard(): BelongsTo

@@ -6,7 +6,7 @@
 @section('content')
     <header class="mb-6">
         <h1 class="text-2xl font-bold tracking-tight text-gray-950">工作台</h1>
-        <p class="mt-1 text-sm text-gray-500">从这里进入楼栋、房屋、车辆、收费、账单和缴费。</p>
+        <p class="mt-1 text-sm text-gray-500">从这里进入楼栋、房屋、车辆、门面房、收费和缴费。</p>
     </header>
     <div class="fi-notice-ok" id="notice" style="display:none"></div>
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -22,17 +22,21 @@
             <strong class="block text-base font-semibold text-gray-950">车辆信息</strong>
             <span class="mt-2 block text-sm leading-6 text-gray-500">查看车位编号、姓名、有效期和联系方式，并可按模板导入。</span>
         </a>
+        <a class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-600/40" href="/admin/storefronts">
+            <strong class="block text-base font-semibold text-gray-950">门面房</strong>
+            <span class="mt-2 block text-sm leading-6 text-gray-500">查看门牌号、店铺、面积和交费期限。没租出去的门面房也可以导入。</span>
+        </a>
         <a class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-600/40" href="/admin/fee-standards">
             <strong class="block text-base font-semibold text-gray-950">收费标准</strong>
-            <span class="mt-2 block text-sm leading-6 text-gray-500">查看物业费、垃圾费等计费方式。新增在单独页面。</span>
+            <span class="mt-2 block text-sm leading-6 text-gray-500">按房屋、车辆、门面房设置单价。在列表里按月份生成待缴费订单。</span>
         </a>
-        <a class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-600/40" href="/admin/bills">
-            <strong class="block text-base font-semibold text-gray-950">全年账单</strong>
-            <span class="mt-2 block text-sm leading-6 text-gray-500">按年份和收费标准给有效房屋生成 12 个月账单。</span>
+        <a class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-600/40" href="/admin/payment-orders">
+            <strong class="block text-base font-semibold text-gray-950">缴费列表</strong>
+            <span class="mt-2 block text-sm leading-6 text-gray-500">查看已缴费和未缴费订单，可按房屋、车辆、门面房筛选。</span>
         </a>
         <a class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-600/40" href="/admin/payments">
             <strong class="block text-base font-semibold text-gray-950">缴费</strong>
-            <span class="mt-2 block text-sm leading-6 text-gray-500">搜索房屋，勾选未缴费账单并开具收据。</span>
+            <span class="mt-2 block text-sm leading-6 text-gray-500">按房屋、门面房或车位选择未缴费订单并开具收据。</span>
         </a>
         <a class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-600/40" href="/admin/arrears">
             <strong class="block text-base font-semibold text-gray-950">欠费查询</strong>

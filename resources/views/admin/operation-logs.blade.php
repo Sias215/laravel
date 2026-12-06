@@ -21,9 +21,9 @@
                     <option value="buildings">楼栋管理</option>
                     <option value="houses">房屋管理</option>
                     <option value="vehicles">车辆管理</option>
+                    <option value="storefronts">门面房管理</option>
                     <option value="fee_standards">收费标准</option>
-                    <option value="bills">全年账单</option>
-                    <option value="payments">缴费</option>
+                    <option value="payments">缴费管理</option>
                 </select>
                 <select class="fi-input w-full sm:w-28" id="log-action">
                     <option value="">全部类型</option>

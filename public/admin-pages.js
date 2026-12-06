@@ -1,8 +1,8 @@
 (function () {
     const { esc, request, fetchAll, download, notify, cents } = window.Admin;
 
-    const feeTypes = { property: '物业费', garbage: '垃圾费', parking: '停车费', other: '其他' };
-    const chargeMethods = { area: '按面积', fixed: '固定金额', quantity: '按数量' };
+    const feeTypes = { house: '房屋', vehicle: '车辆', storefront: '门面房' };
+    const chargeMethods = { area: '按面积', fixed: '固定金额' };
     const payMethods = { cash: '现金', wechat: '微信', alipay: '支付宝', bank: '银行转账', other: '其他' };
 
     function statusText(status) {
@@ -344,31 +344,28 @@
     }
 
     function bindFeeAmount(form) {
-        const price = form.querySelector('[data-unit-price]');
-        const fixed = form.querySelector('[data-fixed-amount]');
         function toggle() {
-            const method = form.charge_method.value;
-            price.hidden = method === 'fixed';
-            fixed.hidden = method !== 'fixed';
+            const vehicle = form.type.value === 'vehicle';
+            form.charge_method.value = vehicle ? 'fixed' : 'area';
+            form.querySelector('[data-unit-price]').hidden = vehicle;
+            form.querySelector('[data-fixed-amount]').hidden = !vehicle;
         }
-        form.charge_method.addEventListener('change', toggle);
+        form.type.addEventListener('change', toggle);
         toggle();
         return toggle;
     }
 
     function feePayload(form) {
         const idInput = form.querySelector('[name="id"]');
+        const vehicle = form.type.value === 'vehicle';
         return {
             id: idInput ? idInput.value : '',
             body: {
                 name: form.name.value.trim(),
                 type: form.type.value,
-                charge_method: form.charge_method.value,
-                unit_price: form.charge_method.value === 'fixed' ? null : Number(form.unit_price.value),
-                fixed_amount: form.charge_method.value === 'fixed' ? Number(form.fixed_amount.value) : null,
-                effective_date: form.effective_date.value,
-                expire_date: form.expire_date.value || null,
-                is_default: form.is_default.checked,
+                charge_method: vehicle ? 'fixed' : 'area',
+                unit_price: vehicle ? null : Number(form.unit_price.value),
+                fixed_amount: vehicle ? Number(form.fixed_amount.value) : null,
                 status: Number(form.status.value),
             },
         };
@@ -401,11 +398,10 @@
                     <td>${esc(feeTypes[item.type] || item.type)}</td>
                     <td>${esc(chargeMethods[item.charge_method] || item.charge_method)}</td>
                     <td>${esc(item.charge_method === 'fixed' ? item.fixed_amount : item.unit_price)}</td>
-                    <td>${yesNo(item.is_default)}</td>
                     <td>${statusText(item.status)}</td>
                     <td>${actions('data-edit-fee', item.id, 'data-delete-fee', item.id, 'fee_standards')}</td>
                 </tr>
-            `).join('') || emptyRow(7, '还没有收费标准');
+            `).join('') || emptyRow(6, '还没有收费标准');
             table.querySelectorAll('[data-edit-fee]').forEach((button) => {
                 button.addEventListener('click', () => {
                     const item = payload.data.list.find((row) => String(row.id) === button.dataset.editFee);
@@ -415,9 +411,6 @@
                     form.charge_method.value = item.charge_method;
                     form.unit_price.value = item.unit_price || '';
                     form.fixed_amount.value = item.fixed_amount || '';
-                    form.effective_date.value = item.effective_date || '';
-                    form.expire_date.value = item.expire_date || '';
-                    form.is_default.checked = Boolean(item.is_default);
                     form.status.value = item.status;
                     toggleAmount();
                     dialog.showModal();
@@ -451,6 +444,26 @@
         });
 
         document.getElementById('fee-search').addEventListener('click', () => load(1));
+        document.getElementById('fee-generate').addEventListener('click', async () => {
+            const period = document.getElementById('fee-month').value;
+            if (!period) {
+                notify('请选择月份', true);
+                return;
+            }
+            if (!window.confirm('按 ' + period + ' 为全部启用的收费标准生成待缴费订单？已有订单不会覆盖。')) return;
+            try {
+                const payload = await request('/api/admin/fee-standards/generate', {
+                    method: 'POST',
+                    body: JSON.stringify({ period }),
+                });
+                const data = payload.data || {};
+                let message = '已生成 ' + (data.created || 0) + ' 条，已存在跳过 ' + (data.skipped || 0) + ' 条';
+                if (data.omitted) message += '，' + data.omitted + ' 间没有面积的门面房未生成';
+                notify(message);
+            } catch (error) {
+                notify(error.message, true);
+            }
+        });
         await load(1);
     }
 
@@ -469,34 +482,86 @@
         });
     }
 
-    async function bills() {
-        const list = document.getElementById('standard-checks');
-        const standards = (await fetchAll('/api/admin/fee-standards')).filter((item) => Number(item.status) === 1);
-        list.innerHTML = standards.map((item) => `
-            <label class="fi-check"><input type="checkbox" value="${item.id}"> ${esc(item.name)} · ${esc(feeTypes[item.type] || item.type)} · ${esc(chargeMethods[item.charge_method] || item.charge_method)}</label>
-        `).join('') || '<p class="text-sm text-gray-500">没有启用的收费标准</p>';
+    async function paymentOrders() {
+        const table = document.querySelector('#order-table tbody');
+        const pagerBox = document.getElementById('order-pager');
+        let page = 1;
+        let status = 'unpaid';
 
-        document.getElementById('bill-form').addEventListener('submit', async (event) => {
-            event.preventDefault();
-            const ids = [...list.querySelectorAll('input:checked')].map((input) => Number(input.value));
-            try {
-                const payload = await request('/api/admin/bills/generate-year', {
-                    method: 'POST',
-                    body: JSON.stringify({ year: Number(document.getElementById('bill-year').value), fee_standard_ids: ids }),
-                });
-                const data = payload.data;
-                notify(`已生成 ${data.created} 条，跳过 ${data.skipped} 条，涉及 ${data.house_count} 套有效房屋`);
-            } catch (error) {
-                notify(error.message, true);
+        function markStatus(next) {
+            status = next;
+            document.getElementById('orders-unpaid').className = 'fi-btn ' + (status === 'unpaid' ? 'fi-btn-primary' : 'fi-btn-gray');
+            document.getElementById('orders-paid').className = 'fi-btn ' + (status === 'paid' ? 'fi-btn-primary' : 'fi-btn-gray');
+        }
+
+        async function load(nextPage) {
+            page = nextPage || page;
+            const period = document.getElementById('orders-month').value;
+            const params = new URLSearchParams({
+                per_page: '15',
+                page: String(page),
+                status,
+                type: document.getElementById('orders-type').value,
+            });
+            if (period) {
+                const [year, month] = period.split('-');
+                params.set('year', year);
+                params.set('month', String(Number(month)));
             }
+            const payload = await request('/api/admin/payment-orders?' + params.toString());
+            const statusText = { unpaid: '未缴费', paid: '已缴费' };
+            table.innerHTML = payload.data.list.map((item) => `
+                <tr>
+                    <td>${esc(item.subject_type_label)}</td>
+                    <td>${esc(item.subject_label || '—')}</td>
+                    <td>${textOrDash(item.name)}</td>
+                    <td>${esc(item.fee_name)}</td>
+                    <td>${esc(item.year)}-${String(item.month).padStart(2, '0')}</td>
+                    <td>${esc(item.amount)}</td>
+                    <td>${esc(statusText[item.status] || item.status)}</td>
+                    <td>${textOrDash(item.paid_at)}</td>
+                </tr>
+            `).join('') || emptyRow(8, status === 'paid' ? '还没有已缴费订单' : '还没有未缴费订单');
+            pager(pagerBox, payload.data.pagination, load);
+        }
+
+        document.getElementById('orders-unpaid').addEventListener('click', () => {
+            markStatus('unpaid');
+            load(1).catch((error) => notify(error.message, true));
         });
+        document.getElementById('orders-paid').addEventListener('click', () => {
+            markStatus('paid');
+            load(1).catch((error) => notify(error.message, true));
+        });
+        document.getElementById('orders-search').addEventListener('click', () => load(1).catch((error) => notify(error.message, true)));
+        await load(1);
     }
 
     async function payments() {
-        const results = document.getElementById('house-results');
+        const typeInput = document.getElementById('pay-type');
+        const results = document.getElementById('subject-results');
         const billsBox = document.getElementById('unpaid-bills');
         const amount = document.getElementById('pay-amount');
-        let houseId = null;
+        const filters = {
+            house: document.getElementById('pay-filters-house'),
+            storefront: document.getElementById('pay-filters-storefront'),
+            vehicle: document.getElementById('pay-filters-vehicle'),
+        };
+        let subjectId = null;
+
+        function currentType() {
+            return typeInput.value;
+        }
+
+        function showFilters() {
+            Object.entries(filters).forEach(([key, element]) => {
+                element.hidden = key !== currentType();
+            });
+            results.innerHTML = '';
+            billsBox.innerHTML = '<p class="text-sm text-gray-500">先搜索并选择一个缴费对象。</p>';
+            subjectId = null;
+            amount.value = '';
+        }
 
         function refreshAmount() {
             const total = [...billsBox.querySelectorAll('input:checked')].reduce((sum, input) => sum + cents(input.dataset.amount), 0);
@@ -504,32 +569,53 @@
         }
 
         async function loadBills(id) {
-            houseId = id;
-            const payload = await request('/api/admin/houses/' + id + '/unpaid-bills');
+            subjectId = id;
+            const payload = await request('/api/admin/payment-orders/unpaid?type=' + encodeURIComponent(currentType()) + '&subject_id=' + id);
             const rows = payload.data.list || [];
+            const empty = { house: '这套房屋没有未缴费订单', storefront: '这间门面房没有未缴费订单', vehicle: '这个车位没有未缴费订单' };
             billsBox.innerHTML = rows.map((item) => `
                 <label class="fi-check">
                     <input type="checkbox" class="bill-check" value="${item.id}" data-amount="${esc(item.amount)}" checked>
                     ${esc(item.year)}年${esc(item.month)}月 ${esc(item.fee_standard ? item.fee_standard.name : '')} · ${esc(item.amount)} 元 · 截止 ${esc(item.due_date)}
                 </label>
-            `).join('') || '<p class="text-sm text-gray-500">这套房屋没有未缴费账单</p>';
+            `).join('') || '<p class="text-sm text-gray-500">' + empty[currentType()] + '</p>';
             billsBox.querySelectorAll('input').forEach((input) => input.addEventListener('change', refreshAmount));
             refreshAmount();
         }
 
-        document.getElementById('house-find').addEventListener('click', async () => {
-            const params = new URLSearchParams({
-                per_page: '20',
-                building: document.getElementById('pay-building').value.trim(),
-                room_number: document.getElementById('pay-room').value.trim(),
-                owner_name: document.getElementById('pay-owner').value.trim(),
-            });
+        function resultLabel(type, item) {
+            if (type === 'storefront') return [item.door_no, item.shop_name, item.contact_name].filter(Boolean).join(' ');
+            if (type === 'vehicle') return [item.code, item.owner_name, item.phone].filter(Boolean).join(' ');
+            return `${item.building ? item.building.name : ''} ${item.unit} ${item.room_number} ${item.owner_name || ''}`.trim();
+        }
+
+        typeInput.addEventListener('change', showFilters);
+
+        document.getElementById('subject-find').addEventListener('click', async () => {
+            const type = currentType();
+            const params = new URLSearchParams({ per_page: '20' });
+            let path = '/api/admin/houses';
+            if (type === 'house') {
+                params.set('building', document.getElementById('pay-building').value.trim());
+                params.set('room_number', document.getElementById('pay-room').value.trim());
+                params.set('owner_name', document.getElementById('pay-owner').value.trim());
+            } else if (type === 'storefront') {
+                path = '/api/admin/storefronts';
+                params.set('door_no', document.getElementById('pay-door').value.trim());
+                params.set('shop_name', document.getElementById('pay-shop').value.trim());
+                params.set('contact_name', document.getElementById('pay-contact').value.trim());
+            } else {
+                path = '/api/admin/vehicles';
+                params.set('code', document.getElementById('pay-code').value.trim());
+                params.set('owner_name', document.getElementById('pay-vehicle-owner').value.trim());
+                params.set('phone', document.getElementById('pay-phone').value.trim());
+            }
             try {
-                const payload = await request('/api/admin/houses?' + params.toString());
+                const payload = await request(path + '?' + params.toString());
                 results.innerHTML = '';
                 if (!payload.data.list.length) {
                     results.className = 'text-sm text-gray-500';
-                    results.textContent = '没有找到房屋';
+                    results.textContent = '没有找到记录';
                     return;
                 }
                 results.className = 'grid gap-2';
@@ -537,7 +623,7 @@
                     const button = document.createElement('button');
                     button.type = 'button';
                     button.className = 'house-result';
-                    button.textContent = `${item.building ? item.building.name : ''} ${item.unit} ${item.room_number} ${item.owner_name || ''}`.trim();
+                    button.textContent = resultLabel(type, item);
                     button.addEventListener('click', async () => {
                         results.querySelectorAll('.house-result').forEach((node) => node.classList.remove('active'));
                         button.classList.add('active');
@@ -557,8 +643,8 @@
         document.getElementById('pay-form').addEventListener('submit', async (event) => {
             event.preventDefault();
             const ids = [...billsBox.querySelectorAll('input:checked')].map((input) => Number(input.value));
-            if (!houseId || !ids.length) {
-                notify('请先选择房屋和未缴费账单', true);
+            if (!subjectId || !ids.length) {
+                notify('请先选择缴费对象和未缴费订单', true);
                 return;
             }
             try {
@@ -581,7 +667,7 @@
                         notify(error.message, true);
                     }
                 };
-                await loadBills(houseId);
+                await loadBills(subjectId);
             } catch (error) {
                 notify(error.message, true);
             }
@@ -610,7 +696,7 @@
             const payload = await request('/api/admin/bills/arrears?' + params(page).toString());
             table.innerHTML = payload.data.list.map((item) => `
                 <tr>
-                    <td>${esc(item.house_label)}</td>
+                    <td>${esc(item.subject_label)}</td>
                     <td>${esc(item.owner_name || '—')}</td>
                     <td>${esc(item.fee_name)}</td>
                     <td>${esc(item.amount)}</td>
@@ -758,6 +844,157 @@
             }
         });
         await load(1);
+    }
+
+    function storefrontPayload(form) {
+        const body = formData(form);
+        ['serial_no', 'shop_name', 'area', 'contact_name', 'phone', 'paid_until', 'remark'].forEach((key) => {
+            if (body[key] === '') body[key] = null;
+        });
+        if (body.serial_no !== null) body.serial_no = Number(body.serial_no);
+        if (body.area !== null) body.area = Number(body.area);
+        const id = body.id || '';
+        delete body.id;
+        return { body, id };
+    }
+
+    async function saveStorefront(form) {
+        const { body, id } = storefrontPayload(form);
+        await request('/api/admin/storefronts' + (id ? '/' + id : ''), {
+            method: id ? 'PUT' : 'POST',
+            body: JSON.stringify(body),
+        });
+        return id;
+    }
+
+    async function storefronts() {
+        const table = document.querySelector('#storefront-table tbody');
+        const pagerBox = document.getElementById('storefront-pager');
+        const form = document.getElementById('storefront-form');
+        const dialog = document.getElementById('storefront-modal');
+        let page = 1;
+        bindModal(dialog);
+
+        async function load(nextPage) {
+            page = nextPage || page;
+            const params = new URLSearchParams({
+                per_page: '15',
+                page: String(page),
+                door_no: document.getElementById('storefront-door-filter').value.trim(),
+                shop_name: document.getElementById('storefront-shop-filter').value.trim(),
+                contact_name: document.getElementById('storefront-contact-filter').value.trim(),
+                phone: document.getElementById('storefront-phone-filter').value.trim(),
+            });
+            const payload = await request('/api/admin/storefronts?' + params.toString());
+            table.innerHTML = payload.data.list.map((item) => `
+                <tr>
+                    <td>${textOrDash(item.serial_no)}</td>
+                    <td>${esc(item.door_no)}</td>
+                    <td>${textOrDash(item.shop_name)}</td>
+                    <td>${textOrDash(item.area)}</td>
+                    <td>${textOrDash(item.contact_name)}</td>
+                    <td>${textOrDash(item.phone)}</td>
+                    <td>${textOrDash(item.paid_until)}</td>
+                    <td>${textOrDash(item.remark)}</td>
+                    <td>${actions('data-edit-storefront', item.id, 'data-delete-storefront', item.id, 'storefronts')}</td>
+                </tr>
+            `).join('') || emptyRow(9, '还没有门面房');
+            table.querySelectorAll('[data-edit-storefront]').forEach((button) => {
+                button.addEventListener('click', () => {
+                    const item = payload.data.list.find((row) => String(row.id) === button.dataset.editStorefront);
+                    form.id.value = item.id;
+                    form.serial_no.value = item.serial_no || '';
+                    form.door_no.value = item.door_no;
+                    form.shop_name.value = item.shop_name || '';
+                    form.area.value = item.area || '';
+                    form.contact_name.value = item.contact_name || '';
+                    form.phone.value = item.phone || '';
+                    form.paid_until.value = item.paid_until || '';
+                    form.remark.value = item.remark || '';
+                    dialog.showModal();
+                });
+            });
+            table.querySelectorAll('[data-delete-storefront]').forEach((button) => {
+                button.addEventListener('click', async () => {
+                    if (!window.confirm('删除这间门面房？')) return;
+                    try {
+                        await request('/api/admin/storefronts/' + button.dataset.deleteStorefront, { method: 'DELETE' });
+                        notify('门面房已删除');
+                        await load(page);
+                    } catch (error) {
+                        notify(error.message, true);
+                    }
+                });
+            });
+            pager(pagerBox, payload.data.pagination, load);
+        }
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            try {
+                await saveStorefront(form);
+                dialog.close();
+                notify('门面房已更新');
+                await load(page);
+            } catch (error) {
+                notify(error.message, true);
+            }
+        });
+
+        document.getElementById('storefront-search').addEventListener('click', () => load(1));
+        document.getElementById('storefront-template').addEventListener('click', async () => {
+            try {
+                await download('/api/admin/storefronts/import-template', '门面房导入模板.xlsx');
+            } catch (error) {
+                notify(error.message, true);
+            }
+        });
+        document.getElementById('storefront-import').addEventListener('change', async (event) => {
+            const file = event.target.files && event.target.files[0];
+            event.target.value = '';
+            if (!file) return;
+            const body = new FormData();
+            body.append('file', file);
+            try {
+                const response = await fetch('/api/admin/storefronts/import', {
+                    method: 'POST',
+                    headers: {
+                        Accept: 'application/json',
+                        Authorization: 'Bearer ' + localStorage.getItem('admin_token'),
+                    },
+                    body,
+                });
+                if (response.status === 401) {
+                    localStorage.removeItem('admin_token');
+                    window.location.replace('/admin/login');
+                    return;
+                }
+                const payload = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(payload.message || '导入失败');
+                const data = payload.data || {};
+                const summary = `导入完成：新增 ${data.created || 0}，更新 ${data.updated || 0}，失败 ${data.failed || 0}`;
+                const details = (data.errors || []).slice(0, 3).map((item) => `第 ${item.row} 行${item.message}`).join('；');
+                notify(details ? summary + '。' + details : summary, (data.failed || 0) > 0 && !(data.created || data.updated));
+                await load(1);
+            } catch (error) {
+                notify(error.message, true);
+            }
+        });
+        await load(1);
+    }
+
+    async function storefrontCreate() {
+        const form = document.getElementById('storefront-form');
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            try {
+                await saveStorefront(form);
+                notify('门面房已新增');
+                window.location.assign('/admin/storefronts');
+            } catch (error) {
+                notify(error.message, true);
+            }
+        });
     }
 
     async function vehicleCreate() {
@@ -1025,5 +1262,5 @@
         await load(1);
     }
 
-    window.AdminPages = { buildings, buildingCreate, houses, houseCreate, vehicles, vehicleCreate, fees, feeCreate, bills, payments, arrears, accounts, roles, operationLogs };
+    window.AdminPages = { buildings, buildingCreate, houses, houseCreate, vehicles, vehicleCreate, storefronts, storefrontCreate, fees, feeCreate, paymentOrders, payments, arrears, accounts, roles, operationLogs };
 })();

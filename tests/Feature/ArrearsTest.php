@@ -54,8 +54,8 @@ class ArrearsTest extends TestCase
         $west = Building::query()->create(['name' => '2号楼', 'total_floors' => 6, 'status' => 1]);
         $first = $this->house($east->id, '101', '张三');
         $second = $this->house($west->id, '201', '李四');
-        $property = $this->standard('物业费', FeeStandard::TYPE_PROPERTY);
-        $garbage = $this->standard('垃圾费', FeeStandard::TYPE_GARBAGE);
+        $property = $this->standard('物业费', FeeStandard::TYPE_HOUSE);
+        $garbage = $this->standard('垃圾费', FeeStandard::TYPE_HOUSE);
 
         $overdue = $this->bill($first, $property, 1, now()->subDays(10)->toDateString());
         $this->bill($first, $property, 2, now()->addDay()->toDateString(), Bill::STATUS_PAID);
@@ -71,14 +71,14 @@ class ArrearsTest extends TestCase
             'year' => 2026,
             'month' => 1,
             'building_id' => $east->id,
-            'type' => 'property',
+            'type' => 'house',
             'unpaid_only' => 1,
             'per_page' => 10,
         ]));
 
         $list->assertOk()
             ->assertJsonPath('data.pagination.total', 1)
-            ->assertJsonPath('data.list.0.house_label', '1号楼-1单元-101')
+            ->assertJsonPath('data.list.0.subject_label', '1号楼-1-101')
             ->assertJsonPath('data.list.0.owner_name', '张三')
             ->assertJsonPath('data.list.0.fee_name', '物业费')
             ->assertJsonPath('data.list.0.amount', '88.00')
@@ -93,7 +93,7 @@ class ArrearsTest extends TestCase
             'year' => 2026,
             'month' => 1,
             'building_id' => $east->id,
-            'type' => 'property',
+            'type' => 'house',
         ]));
 
         $export->assertOk();
@@ -101,9 +101,9 @@ class ArrearsTest extends TestCase
         file_put_contents($path, $export->streamedContent());
         $sheet = IOFactory::load($path)->getActiveSheet();
 
-        $this->assertSame('楼栋-房号', $sheet->getCell('A1')->getValue());
+        $this->assertSame('对象', $sheet->getCell('A1')->getValue());
         $this->assertSame('逾期天数', $sheet->getCell('F1')->getValue());
-        $this->assertSame('1号楼-1单元-101', $sheet->getCell('A2')->getValue());
+        $this->assertSame('1号楼-1-101', $sheet->getCell('A2')->getValue());
         $this->assertSame('张三', $sheet->getCell('B2')->getValue());
         $this->assertSame('物业费', $sheet->getCell('C2')->getValue());
         $this->assertSame(10, (int) $sheet->getCell('F2')->getValue());
@@ -132,7 +132,6 @@ class ArrearsTest extends TestCase
             'charge_method' => FeeStandard::CHARGE_FIXED,
             'fixed_amount' => 10,
             'cycle' => FeeStandard::CYCLE_MONTH,
-            'effective_date' => '2026-01-01',
             'status' => 1,
         ]);
     }
@@ -140,7 +139,8 @@ class ArrearsTest extends TestCase
     private function bill(House $house, FeeStandard $standard, int $month, string $dueDate, string $status = Bill::STATUS_UNPAID): Bill
     {
         return Bill::query()->create([
-            'house_id' => $house->id,
+            'subject_type' => FeeStandard::TYPE_HOUSE,
+            'subject_id' => $house->id,
             'fee_standard_id' => $standard->id,
             'year' => 2026,
             'month' => $month,

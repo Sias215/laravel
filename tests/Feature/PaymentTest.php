@@ -63,11 +63,10 @@ class PaymentTest extends TestCase
         $other = $this->house($building->id, '102');
         $standard = FeeStandard::query()->create([
             'name' => '物业费',
-            'type' => FeeStandard::TYPE_PROPERTY,
+            'type' => FeeStandard::TYPE_HOUSE,
             'charge_method' => FeeStandard::CHARGE_AREA,
             'unit_price' => 2,
             'cycle' => FeeStandard::CYCLE_MONTH,
-            'effective_date' => '2026-01-01',
             'status' => 1,
         ]);
 
@@ -76,10 +75,10 @@ class PaymentTest extends TestCase
         $this->bill($house->id, $standard->id, 3, '80.50', Bill::STATUS_PAID);
         $otherBill = $this->bill($other->id, $standard->id, 1, '50.00');
 
-        $this->getJson('/api/admin/houses/'.$house->id.'/unpaid-bills')->assertUnauthorized();
+        $this->getJson('/api/admin/payment-orders/unpaid?type=house&subject_id='.$house->id)->assertUnauthorized();
 
         $this->withToken($this->token)
-            ->getJson('/api/admin/houses/'.$house->id.'/unpaid-bills')
+            ->getJson('/api/admin/payment-orders/unpaid?type=house&subject_id='.$house->id)
             ->assertOk()
             ->assertJsonPath('data.count', 2)
             ->assertJsonPath('data.total_amount', '180.50')
@@ -134,7 +133,12 @@ class PaymentTest extends TestCase
         $this->assertSame(1, Payment::query()->count());
 
         $this->withToken($this->token)
-            ->getJson('/api/admin/houses/'.$house->id.'/unpaid-bills')
+            ->getJson('/api/admin/payment-orders?status=paid&type=house')
+            ->assertOk()
+            ->assertJsonPath('data.pagination.total', 3);
+
+        $this->withToken($this->token)
+            ->getJson('/api/admin/payment-orders/unpaid?type=house&subject_id='.$house->id)
             ->assertOk()
             ->assertJsonPath('data.count', 0)
             ->assertJsonPath('data.total_amount', '0.00');
@@ -162,7 +166,8 @@ class PaymentTest extends TestCase
     private function bill(int $houseId, int $standardId, int $month, string $amount, string $status = Bill::STATUS_UNPAID): Bill
     {
         return Bill::query()->create([
-            'house_id' => $houseId,
+            'subject_type' => 'house',
+            'subject_id' => $houseId,
             'fee_standard_id' => $standardId,
             'year' => 2026,
             'month' => $month,

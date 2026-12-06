@@ -6,11 +6,13 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 /*
 CREATE TABLE `payments` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键',
-  `house_id` bigint unsigned NOT NULL COMMENT '房屋',
+  `subject_type` varchar(20) NOT NULL COMMENT '对象：house房屋 vehicle车辆 storefront门面房',
+  `subject_id` bigint unsigned NOT NULL COMMENT '对象主键',
   `admin_id` bigint unsigned DEFAULT NULL COMMENT '经办人',
   `amount` decimal(12,2) NOT NULL COMMENT '实收金额',
   `payment_method` varchar(20) NOT NULL COMMENT '支付方式：cash现金 wechat微信 alipay支付宝 bank银行转账 other其他',
@@ -22,9 +24,9 @@ CREATE TABLE `payments` (
   `updated_at` timestamp NULL DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `payments_receipt_no_unique` (`receipt_no`),
+  KEY `payments_subject_index` (`subject_type`, `subject_id`),
   KEY `payments_admin_id_index` (`admin_id`),
-  KEY `payments_paid_at_index` (`paid_at`),
-  CONSTRAINT `payments_house_id_foreign` FOREIGN KEY (`house_id`) REFERENCES `houses` (`id`)
+  KEY `payments_paid_at_index` (`paid_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='缴费记录';
 
 CREATE TABLE `bill_payment` (
@@ -59,7 +61,8 @@ class Payment extends Model
      * @var list<string>
      */
     protected $fillable = [
-        'house_id',
+        'subject_type',
+        'subject_id',
         'admin_id',
         'amount',
         'payment_method',
@@ -89,16 +92,16 @@ class Payment extends Model
     protected function casts(): array
     {
         return [
-            'house_id' => 'integer',
+            'subject_id' => 'integer',
             'admin_id' => 'integer',
             'amount' => 'decimal:2',
             'paid_at' => 'datetime',
         ];
     }
 
-    public function house(): BelongsTo
+    public function subject(): MorphTo
     {
-        return $this->belongsTo(House::class);
+        return $this->morphTo();
     }
 
     public function admin(): BelongsTo

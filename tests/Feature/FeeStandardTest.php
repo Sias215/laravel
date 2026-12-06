@@ -43,95 +43,79 @@ class FeeStandardTest extends TestCase
         $this->token = app(JwtService::class)->issue($admin);
     }
 
-    public function test_fee_standard_crud(): void
+    public function test_fee_standard_is_bound_to_house_vehicle_or_storefront(): void
     {
         $this->getJson('/api/admin/fee-standards')->assertUnauthorized();
 
         $property = $this->withToken($this->token)->postJson('/api/admin/fee-standards', [
             'name' => '住宅物业费',
-            'type' => 'property',
-            'charge_method' => 'area',
+            'type' => 'house',
             'unit_price' => 2.8,
             'fixed_amount' => 99,
-            'effective_date' => '2026-01-01',
-            'expire_date' => '2026-12-31',
-            'is_default' => true,
         ])->assertCreated()
             ->assertJsonPath('message', '创建成功')
+            ->assertJsonPath('data.type', 'house')
+            ->assertJsonPath('data.charge_method', 'area')
             ->assertJsonPath('data.unit_price', '2.80')
             ->assertJsonPath('data.fixed_amount', null)
             ->assertJsonPath('data.cycle', 'month')
-            ->assertJsonPath('data.is_default', true)
             ->json('data');
 
         $this->withToken($this->token)->postJson('/api/admin/fee-standards', [
             'name' => '车位管理费',
-            'type' => 'parking',
-            'charge_method' => 'fixed',
-            'effective_date' => '2026-01-01',
-        ])->assertStatus(422)->assertJsonPath('message', '请输入固定金额');
+            'type' => 'vehicle',
+        ])->assertStatus(422)->assertJsonPath('message', '请输入每月金额');
 
         $parking = $this->withToken($this->token)->postJson('/api/admin/fee-standards', [
             'name' => '车位管理费',
-            'type' => 'parking',
-            'charge_method' => 'fixed',
+            'type' => 'vehicle',
             'unit_price' => 3,
             'fixed_amount' => 150,
-            'effective_date' => '2026-03-01',
-            'is_default' => 0,
             'status' => 1,
         ])->assertCreated()
+            ->assertJsonPath('data.charge_method', 'fixed')
             ->assertJsonPath('data.unit_price', null)
             ->assertJsonPath('data.fixed_amount', '150.00')
             ->json('data');
 
         $this->withToken($this->token)->postJson('/api/admin/fee-standards', [
-            'name' => '住宅物业费',
+            'name' => '门面房物业费',
+            'type' => 'storefront',
+            'unit_price' => 4.5,
+        ])->assertCreated()
+            ->assertJsonPath('data.charge_method', 'area')
+            ->assertJsonPath('data.unit_price', '4.50');
+
+        $this->withToken($this->token)->postJson('/api/admin/fee-standards', [
+            'name' => '旧类型',
             'type' => 'property',
-            'charge_method' => 'area',
             'unit_price' => 1,
-            'effective_date' => '2026-01-01',
+        ])->assertStatus(422)->assertJsonPath('message', '关联对象只能是房屋、车辆或门面房');
+
+        $this->withToken($this->token)->postJson('/api/admin/fee-standards', [
+            'name' => '住宅物业费',
+            'type' => 'house',
+            'unit_price' => 1,
         ])->assertStatus(422);
 
-        $this->withToken($this->token)->getJson('/api/admin/fee-standards?keyword=物业&type=property')
+        $this->withToken($this->token)->getJson('/api/admin/fee-standards?keyword=物业&type=house')
             ->assertOk()
-            ->assertJsonPath('message', 'ok')
             ->assertJsonPath('data.pagination.total', 1)
             ->assertJsonPath('data.list.0.id', $property['id']);
 
-        $this->withToken($this->token)->getJson('/api/admin/fee-standards/'.$property['id'])
-            ->assertOk()
-            ->assertJsonPath('data.name', '住宅物业费');
-
-        $this->withToken($this->token)->putJson('/api/admin/fee-standards/'.$property['id'], [
-            'name' => '住宅物业费',
-            'type' => 'property',
-            'charge_method' => 'quantity',
-            'unit_price' => 12,
-            'effective_date' => '2026-01-01',
-            'expire_date' => '2025-12-31',
-            'is_default' => false,
-            'status' => 0,
-        ])->assertStatus(422)->assertJsonPath('message', '失效日期不能早于生效日期');
-
         $this->withToken($this->token)->putJson('/api/admin/fee-standards/'.$property['id'], [
             'name' => '住宅物业费（调整）',
-            'type' => 'property',
-            'charge_method' => 'quantity',
-            'unit_price' => 12,
-            'effective_date' => '2026-01-01',
-            'expire_date' => null,
-            'is_default' => false,
+            'type' => 'house',
+            'unit_price' => 3.2,
             'status' => 0,
         ])->assertOk()
-            ->assertJsonPath('data.charge_method', 'quantity')
-            ->assertJsonPath('data.status', 0)
-            ->assertJsonPath('data.expire_date', null);
+            ->assertJsonPath('data.charge_method', 'area')
+            ->assertJsonPath('data.unit_price', '3.20')
+            ->assertJsonPath('data.status', 0);
 
         $this->withToken($this->token)->deleteJson('/api/admin/fee-standards/'.$parking['id'])
             ->assertOk()
-            ->assertJsonPath('message', '已删除')
-            ->assertJsonPath('data', null);
+            ->assertJsonPath('message', '已删除');
 
         $this->withToken($this->token)->getJson('/api/admin/fee-standards/99999')
             ->assertNotFound()

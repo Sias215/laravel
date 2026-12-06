@@ -24,16 +24,16 @@ class PermissionCatalog
             'label' => '车辆管理',
             'actions' => ['view' => '查看', 'create' => '新增', 'update' => '编辑', 'delete' => '删除'],
         ],
+        'storefronts' => [
+            'label' => '门面房管理',
+            'actions' => ['view' => '查看', 'create' => '新增', 'update' => '编辑', 'delete' => '删除'],
+        ],
         'fee_standards' => [
             'label' => '收费标准',
             'actions' => ['view' => '查看', 'create' => '新增', 'update' => '编辑', 'delete' => '删除'],
         ],
-        'bills' => [
-            'label' => '全年账单',
-            'actions' => ['create' => '生成'],
-        ],
         'payments' => [
-            'label' => '缴费',
+            'label' => '缴费管理',
             'actions' => ['view' => '查看', 'create' => '收费'],
         ],
         'arrears' => [
@@ -138,11 +138,7 @@ class PermissionCatalog
             return $method === 'GET' || $method === 'HEAD' ? 'arrears.view' : 'super';
         }
 
-        if (preg_match('#^api/admin/bills/generate-year$#', $path)) {
-            return 'bills.create';
-        }
-
-        if (preg_match('#^api/admin/houses/[^/]+/unpaid-bills$#', $path)) {
+        if (preg_match('#^api/admin/payment-orders(/|$)#', $path)) {
             return ['payments.view', 'payments.create'];
         }
 
@@ -154,6 +150,10 @@ class PermissionCatalog
             return ['vehicles.view', 'vehicles.create'];
         }
 
+        if (preg_match('#^api/admin/storefronts/import-template$#', $path)) {
+            return ['storefronts.view', 'storefronts.create'];
+        }
+
         if (preg_match('#^api/admin/payments/[^/]+/receipt$#', $path)) {
             return ['payments.view', 'payments.create'];
         }
@@ -162,6 +162,7 @@ class PermissionCatalog
             'buildings' => 'buildings',
             'houses' => 'houses',
             'vehicles' => 'vehicles',
+            'storefronts' => 'storefronts',
             'fee-standards' => 'fee_standards',
             'payments' => 'payments',
         ];
@@ -186,9 +187,10 @@ class PermissionCatalog
             'buildings' => 'buildings',
             'houses' => 'houses',
             'vehicles' => 'vehicles',
+            'storefronts' => 'storefronts',
             'fee-standards' => 'fee_standards',
             'bills/arrears' => 'arrears',
-            'bills' => 'bills',
+            'payment-orders' => 'payments',
             'payments' => 'payments',
         ];
 
@@ -243,12 +245,8 @@ class PermissionCatalog
             array_push($keys, 'houses.view', 'houses.create', 'houses.update', 'arrears.view');
         }
 
-        if ($module === 'houses') {
+        if (in_array($module, ['houses', 'vehicles', 'storefronts'], true)) {
             array_push($keys, 'payments.view', 'payments.create');
-        }
-
-        if ($module === 'fee_standards') {
-            $keys[] = 'bills.create';
         }
 
         return array_values(array_unique(array_filter(

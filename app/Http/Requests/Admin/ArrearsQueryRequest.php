@@ -26,10 +26,9 @@ class ArrearsQueryRequest extends FormRequest
             'month' => ['nullable', 'integer', 'min:1', 'max:12'],
             'building_id' => ['nullable', 'integer', 'exists:buildings,id'],
             'type' => ['nullable', 'string', Rule::in([
-                FeeStandard::TYPE_PROPERTY,
-                FeeStandard::TYPE_GARBAGE,
-                FeeStandard::TYPE_PARKING,
-                FeeStandard::TYPE_OTHER,
+                FeeStandard::TYPE_HOUSE,
+                FeeStandard::TYPE_VEHICLE,
+                FeeStandard::TYPE_STOREFRONT,
             ])],
             'unpaid_only' => ['sometimes', 'boolean'],
             'page' => ['sometimes', 'integer', 'min:1'],
@@ -65,7 +64,7 @@ class ArrearsQueryRequest extends FormRequest
             'month.min' => '月份必须在 1 到 12 之间',
             'month.max' => '月份必须在 1 到 12 之间',
             'building_id.exists' => '楼栋不存在',
-            'type.in' => '费用类型不正确',
+            'type.in' => '类型只能是房屋、车辆或门面房',
             'unpaid_only.boolean' => '仅显示未缴费只能是是或否',
         ];
     }

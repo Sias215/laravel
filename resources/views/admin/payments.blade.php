@@ -6,28 +6,47 @@
 @section('content')
     <header class="mb-6">
         <h1 class="text-2xl font-bold tracking-tight text-gray-950">缴费</h1>
-        <p class="mt-1 text-sm text-gray-500">搜索房屋，勾选未缴费账单，确认后生成收据。</p>
+        <p class="mt-1 text-sm text-gray-500">先选择房屋、门面房或车位，再勾选未缴费订单。确认后按类型生成收据。</p>
     </header>
     <div class="fi-notice-ok" id="notice" style="display:none"></div>
     <div class="grid items-start gap-6 xl:grid-cols-2">
         <section class="fi-section">
             <div class="fi-section-header">
-                <h2>搜索房屋</h2>
+                <h2>查找缴费对象</h2>
             </div>
             <div class="grid gap-4 p-6">
-                <div class="flex flex-wrap gap-3">
+                <label class="fi-label max-w-xs">类型
+                    <select class="fi-input" id="pay-type">
+                        <option value="house">房屋</option>
+                        <option value="storefront">门面房</option>
+                        <option value="vehicle">车位</option>
+                    </select>
+                </label>
+                <div class="flex flex-wrap gap-3" id="pay-filters-house">
                     <input class="fi-input w-full sm:w-32" id="pay-building" placeholder="楼栋名称">
                     <input class="fi-input w-full sm:w-28" id="pay-room" placeholder="房号">
                     <input class="fi-input w-full sm:w-32" id="pay-owner" placeholder="业主姓名">
-                    <button class="fi-btn fi-btn-primary" type="button" id="house-find">搜索</button>
                 </div>
-                <div class="grid gap-2" id="house-results"></div>
+                <div class="flex flex-wrap gap-3" id="pay-filters-storefront" hidden>
+                    <input class="fi-input w-full sm:w-32" id="pay-door" placeholder="门牌号">
+                    <input class="fi-input w-full sm:w-40" id="pay-shop" placeholder="店铺名称">
+                    <input class="fi-input w-full sm:w-32" id="pay-contact" placeholder="联系人">
+                </div>
+                <div class="flex flex-wrap gap-3" id="pay-filters-vehicle" hidden>
+                    <input class="fi-input w-full sm:w-32" id="pay-code" placeholder="车位编号">
+                    <input class="fi-input w-full sm:w-32" id="pay-vehicle-owner" placeholder="姓名">
+                    <input class="fi-input w-full sm:w-36" id="pay-phone" placeholder="联系方式">
+                </div>
+                <div>
+                    <button class="fi-btn fi-btn-primary" type="button" id="subject-find">搜索</button>
+                </div>
+                <div class="grid gap-2" id="subject-results"></div>
             </div>
         </section>
         <section class="fi-section">
-            <div class="fi-section-header"><h2>未缴费账单</h2></div>
+            <div class="fi-section-header"><h2>未缴费订单</h2></div>
             <form id="pay-form" class="grid gap-6 p-6">
-                <div class="grid gap-2" id="unpaid-bills"><p class="text-sm text-gray-500">先搜索并选择一套房屋。</p></div>
+                <div class="grid gap-2" id="unpaid-bills"><p class="text-sm text-gray-500">先搜索并选择一个缴费对象。</p></div>
                 <div class="grid gap-6 border-t border-gray-200 pt-6 sm:grid-cols-2">
                     <label class="fi-label">实收金额<input class="fi-input" id="pay-amount" type="number" step="0.01" readonly></label>
                     <label class="fi-label">支付方式

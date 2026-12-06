@@ -7,6 +7,7 @@ use App\Models\Bill;
 use App\Models\FeeStandard;
 use App\Models\House;
 use App\Models\Payment;
+use App\Support\ChargeSubject;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Storage;
@@ -25,7 +26,10 @@ class ReceiptService
         }
 
         $this->prepareFontDirectory();
-        $payment->load(['house.building', 'admin', 'bills.feeStandard']);
+        $payment->load(['admin', 'bills.feeStandard']);
+        $payment->loadMorph('subject', [
+            House::class => ['building'],
+        ]);
 
         $receiptNo = $this->receiptNo($payment);
         $relativePath = 'receipts/'.$payment->paid_at->format('Y/m').'/'.$receiptNo.'.pdf';
@@ -83,7 +87,7 @@ class ReceiptService
      */
     private function viewData(Payment $payment, string $receiptNo, string $fontPath): array
     {
-        $house = $payment->house;
+        $header = ChargeSubject::describe((string) $payment->subject_type, $payment->subject);
         $method = $this->methodLabel($payment->payment_method);
         $lines = $this->lines($payment, $method);
         $payable = '0.00';
@@ -93,14 +97,18 @@ class ReceiptService
         }
 
         $received = $this->money((string) $payment->amount);
+        $kind = ChargeSubject::receiptKind((string) $payment->subject_type);
 
         return [
             'fontPath' => str_replace('\\', '/', $fontPath),
-            'title' => config('property.community_name').'电子收款凭证',
+            'title' => config('property.community_name').$kind.'电子收款凭证',
             'receiptNo' => $receiptNo,
-            'roomCode' => $this->roomCode($house),
-            'area' => $this->money((string) $house->area),
-            'ownerName' => $house->owner_name ?: '',
+            'codeLabel' => $header['code_label'],
+            'code' => $header['code'],
+            'metricLabel' => $header['metric_label'],
+            'metric' => $header['metric'],
+            'nameLabel' => $header['name_label'],
+            'name' => $header['name'],
             'paymentMethod' => $method,
             'issuedOn' => $payment->paid_at->format('Y-m-d'),
             'operator' => $payment->admin?->name ?: '',
@@ -158,7 +166,7 @@ class ReceiptService
                 'period' => $start->format('Ymd').'-'.$end->format('Ymd'),
                 'prev_reading' => '',
                 'curr_reading' => '',
-                'usage' => $this->usage($group['standard']),
+                'usage' => $this->usage($group['standard'], $first),
                 'unit_price' => $this->unitPrice($group['standard']),
                 'payable' => $payable,
                 'discount' => '0.00',
@@ -171,29 +179,13 @@ class ReceiptService
         return $lines;
     }
 
-    private function roomCode(House $house): string
+    private function usage(?FeeStandard $standard, Bill $bill): string
     {
-        if ($house->room_code) {
-            return $house->room_code;
+        if ($standard?->charge_method === FeeStandard::CHARGE_AREA && $bill->area !== null) {
+            return $this->money((string) $bill->area);
         }
 
-        $building = $house->building?->code ?: $house->building?->name;
-        $unit = preg_replace('/单元$/u', '', (string) $house->unit) ?: '';
-
-        return implode('-', array_filter([
-            $building,
-            $unit,
-            $house->room_number,
-        ], fn ($part) => $part !== null && $part !== ''));
-    }
-
-    private function usage(?FeeStandard $standard): string
-    {
-        if ($standard?->charge_method === FeeStandard::CHARGE_QUANTITY) {
-            return '1.00';
-        }
-
-        return '0.00';
+        return '';
     }
 
     private function unitPrice(?FeeStandard $standard): string

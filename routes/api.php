@@ -3,13 +3,14 @@
 use App\Http\Controllers\Admin\AccountController;
 use App\Http\Controllers\Admin\ArrearsController;
 use App\Http\Controllers\Admin\AuthController;
-use App\Http\Controllers\Admin\BillController;
 use App\Http\Controllers\Admin\BuildingController;
 use App\Http\Controllers\Admin\FeeStandardController;
 use App\Http\Controllers\Admin\HouseController;
 use App\Http\Controllers\Admin\OperationLogController;
 use App\Http\Controllers\Admin\PaymentController;
+use App\Http\Controllers\Admin\PaymentOrderController;
 use App\Http\Controllers\Admin\RoleController;
+use App\Http\Controllers\Admin\StorefrontController;
 use App\Http\Controllers\Admin\VehicleController;
 use App\Support\ApiResponse;
 use Illuminate\Support\Facades\Route;
@@ -44,14 +45,17 @@ Route::middleware(['admin.jwt', 'admin.permission', 'admin.audit'])->group(funct
     Route::get('admin/vehicles/import-template', [VehicleController::class, 'template']);
     Route::post('admin/vehicles/import', [VehicleController::class, 'import']);
     Route::apiResource('admin/vehicles', VehicleController::class);
+    Route::get('admin/storefronts/import-template', [StorefrontController::class, 'template']);
+    Route::post('admin/storefronts/import', [StorefrontController::class, 'import']);
+    Route::apiResource('admin/storefronts', StorefrontController::class);
+    Route::post('admin/fee-standards/generate', [FeeStandardController::class, 'generate']);
     Route::apiResource('admin/fee-standards', FeeStandardController::class)
         ->missing(fn () => ApiResponse::error('收费标准不存在', 404));
 
-    Route::post('admin/bills/generate-year', [BillController::class, 'generateYear']);
     Route::get('admin/bills/arrears', [ArrearsController::class, 'index']);
     Route::get('admin/bills/arrears/export', [ArrearsController::class, 'export']);
-    Route::get('admin/houses/{house}/unpaid-bills', [BillController::class, 'unpaid'])
-        ->missing(fn () => ApiResponse::error('房屋不存在', 404));
+    Route::get('admin/payment-orders/unpaid', [PaymentOrderController::class, 'unpaid']);
+    Route::get('admin/payment-orders', [PaymentOrderController::class, 'index']);
 
     Route::post('admin/payments', [PaymentController::class, 'store']);
     Route::get('admin/payments/{payment}/receipt', [PaymentController::class, 'receipt'])

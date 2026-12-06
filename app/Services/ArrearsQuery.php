@@ -3,7 +3,11 @@
 namespace App\Services;
 
 use App\Models\Bill;
+use App\Models\FeeStandard;
+use App\Models\House;
+use App\Support\ChargeSubject;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class ArrearsQuery
 {
@@ -14,7 +18,12 @@ class ArrearsQuery
     public function builder(array $filters): Builder
     {
         $query = Bill::query()
-            ->with(['house.building', 'feeStandard'])
+            ->with(['feeStandard'])
+            ->with(['subject' => function (MorphTo $morphTo) {
+                $morphTo->morphWith([
+                    House::class => ['building'],
+                ]);
+            }])
             ->orderBy('due_date')
             ->orderBy('id');
 
@@ -28,16 +37,12 @@ class ArrearsQuery
 
         if ($filters['building_id'] !== null) {
             $buildingId = $filters['building_id'];
-            $query->whereHas('house', function (Builder $house) use ($buildingId) {
-                $house->where('building_id', $buildingId);
-            });
+            $query->where('subject_type', FeeStandard::TYPE_HOUSE)
+                ->whereIn('subject_id', House::query()->where('building_id', $buildingId)->select('id'));
         }
 
         if ($filters['type'] !== null) {
-            $type = $filters['type'];
-            $query->whereHas('feeStandard', function (Builder $standard) use ($type) {
-                $standard->where('type', $type);
-            });
+            $query->where('subject_type', $filters['type']);
         }
 
         if ($filters['unpaid_only']) {
@@ -48,19 +53,16 @@ class ArrearsQuery
     }
 
     /**
-     * @return array{house_label: string, owner_name: string|null, fee_name: string, amount: string, due_date: string, overdue_days: int}
+     * @return array{subject_type: string, subject_label: string, owner_name: string, fee_name: string, amount: string, due_date: string, overdue_days: int}
      */
     public function present(Bill $bill): array
     {
-        $house = $bill->house;
+        $summary = ChargeSubject::summary($bill);
 
         return [
-            'house_label' => implode('-', array_filter([
-                $house?->building?->name,
-                $house?->unit,
-                $house?->room_number,
-            ])),
-            'owner_name' => $house?->owner_name,
+            'subject_type' => $summary['subject_type'],
+            'subject_label' => $summary['subject_label'],
+            'owner_name' => $summary['name'],
             'fee_name' => $bill->feeStandard?->name ?? '',
             'amount' => number_format((float) $bill->amount, 2, '.', ''),
             'due_date' => $bill->due_date->toDateString(),

@@ -32,6 +32,15 @@
                 ],
             ],
             [
+                'label' => '门面房管理',
+                'icon' => 'store',
+                'open' => request()->is('admin/storefronts', 'admin/storefronts/*'),
+                'children' => [
+                    ['href' => '/admin/storefronts', 'label' => '门面房列表', 'active' => request()->is('admin/storefronts'), 'perm' => 'storefronts.view'],
+                    ['href' => '/admin/storefronts/create', 'label' => '新增门面房', 'active' => request()->is('admin/storefronts/create'), 'perm' => 'storefronts.create'],
+                ],
+            ],
+            [
                 'label' => '收费标准',
                 'icon' => 'banknotes',
                 'open' => request()->is('admin/fee-standards', 'admin/fee-standards/*'),
@@ -40,8 +49,15 @@
                     ['href' => '/admin/fee-standards/create', 'label' => '新增标准', 'active' => request()->is('admin/fee-standards/create'), 'perm' => 'fee_standards.create'],
                 ],
             ],
-            ['href' => '/admin/bills', 'label' => '全年账单', 'active' => request()->is('admin/bills'), 'icon' => 'calendar', 'perm' => 'bills.create'],
-            ['href' => '/admin/payments', 'label' => '缴费', 'active' => request()->is('admin/payments'), 'icon' => 'card', 'perm' => 'payments.view'],
+            [
+                'label' => '缴费管理',
+                'icon' => 'card',
+                'open' => request()->is('admin/payment-orders', 'admin/payments'),
+                'children' => [
+                    ['href' => '/admin/payment-orders', 'label' => '缴费列表', 'active' => request()->is('admin/payment-orders'), 'perm' => 'payments.view'],
+                    ['href' => '/admin/payments', 'label' => '缴费', 'active' => request()->is('admin/payments'), 'perm' => 'payments.create'],
+                ],
+            ],
             ['href' => '/admin/arrears', 'label' => '欠费查询', 'active' => request()->is('admin/arrears'), 'icon' => 'clipboard', 'perm' => 'arrears.view'],
             [
                 'label' => '系统管理',

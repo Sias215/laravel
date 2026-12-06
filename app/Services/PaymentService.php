@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Exceptions\PaymentException;
 use App\Models\Admin;
 use App\Models\Bill;
+use App\Models\FeeStandard;
 use App\Models\Payment;
 use Illuminate\Support\Facades\DB;
 
@@ -33,8 +34,10 @@ class PaymentService
                 throw new PaymentException('只能缴纳未缴费账单');
             }
 
-            if ($bills->pluck('house_id')->unique()->count() !== 1) {
-                throw new PaymentException('请选择同一房屋的账单');
+            $subjects = $bills->map(fn (Bill $bill) => $bill->subject_type.':'.$bill->subject_id)->unique();
+
+            if ($subjects->count() !== 1) {
+                throw new PaymentException($this->sameSubjectMessage((string) $bills->first()->subject_type));
             }
 
             $payable = $this->sum($bills->pluck('amount')->all());
@@ -45,7 +48,8 @@ class PaymentService
 
             $paidAt = now();
             $payment = Payment::query()->create([
-                'house_id' => $bills->first()->house_id,
+                'subject_type' => $bills->first()->subject_type,
+                'subject_id' => $bills->first()->subject_id,
                 'admin_id' => $admin?->id,
                 'amount' => $amount,
                 'payment_method' => $method,
@@ -67,8 +71,17 @@ class PaymentService
             $payment->bills()->attach($pivot);
             $this->receipts->store($payment);
 
-            return $payment->fresh()->load('bills:id,house_id,fee_standard_id,year,month,amount,status,paid_at,paid_amount');
+            return $payment->fresh()->load('bills:id,subject_type,subject_id,fee_standard_id,year,month,amount,status,paid_at,paid_amount');
         });
+    }
+
+    private function sameSubjectMessage(string $type): string
+    {
+        return match ($type) {
+            FeeStandard::TYPE_VEHICLE => '请选择同一车位的账单',
+            FeeStandard::TYPE_STOREFRONT => '请选择同一门面房的账单',
+            default => '请选择同一房屋的账单',
+        };
     }
 
     /**

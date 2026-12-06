@@ -47,6 +47,16 @@ class PageController extends Controller
         return view('admin.vehicles-create');
     }
 
+    public function storefronts(): View
+    {
+        return view('admin.storefronts');
+    }
+
+    public function storefrontCreate(): View
+    {
+        return view('admin.storefronts-create');
+    }
+
     public function fees(): View
     {
         return view('admin.fees');
@@ -57,9 +67,9 @@ class PageController extends Controller
         return view('admin.fees-create');
     }
 
-    public function bills(): View
+    public function paymentOrders(): View
     {
-        return view('admin.bills');
+        return view('admin.payment-orders');
     }
 
     public function payments(): View

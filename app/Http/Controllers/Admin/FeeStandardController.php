@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exceptions\BillGenerationException;
 use App\Http\Requests\Admin\FeeStandardRequest;
+use App\Http\Requests\Admin\GenerateMonthFeesRequest;
 use App\Models\FeeStandard;
+use App\Services\MonthBillService;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -54,6 +57,20 @@ class FeeStandardController extends AdminController
         $feeStandard->update(FeeStandard::normalizeAmounts($request->validated()));
 
         return ApiResponse::success($feeStandard->refresh(), '更新成功');
+    }
+
+    /**
+     * 按月份生成房屋、车辆、门面房的全部待缴费订单。默认本月。
+     */
+    public function generate(GenerateMonthFeesRequest $request, MonthBillService $bills): JsonResponse
+    {
+        try {
+            $result = $bills->generate($request->year(), $request->month());
+        } catch (BillGenerationException $exception) {
+            return ApiResponse::error($exception->getMessage());
+        }
+
+        return ApiResponse::success($result, '已生成待缴费订单');
     }
 
     public function destroy(FeeStandard $feeStandard): JsonResponse
