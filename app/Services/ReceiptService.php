@@ -3,8 +3,12 @@
 namespace App\Services;
 
 use App\Exceptions\PaymentException;
+use App\Models\Bill;
+use App\Models\FeeStandard;
+use App\Models\House;
 use App\Models\Payment;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Storage;
 
 class ReceiptService
@@ -14,7 +18,7 @@ class ReceiptService
      */
     public function store(Payment $payment): Payment
     {
-        $fontPath = resource_path('fonts/NotoSansSC-Regular.otf');
+        $fontPath = resource_path('fonts/NotoSansSC-Regular.ttf');
 
         if (! is_file($fontPath)) {
             throw new PaymentException('收据字体文件不存在');
@@ -26,17 +30,21 @@ class ReceiptService
         $receiptNo = $this->receiptNo($payment);
         $relativePath = 'receipts/'.$payment->paid_at->format('Y/m').'/'.$receiptNo.'.pdf';
         $pdf = Pdf::loadView('receipts.payment', $this->viewData($payment, $receiptNo, $fontPath))
-            ->setPaper('a4')
+            ->setPaper('a4', 'landscape')
             ->setOption('isRemoteEnabled', false)
             ->setOption('defaultFont', 'receipt')
             ->setOption('enable_font_subsetting', true)
             ->setOption('chroot', base_path());
 
-        $pdf->getDomPDF()->getFontMetrics()->registerFont([
-            'family' => 'receipt',
-            'style' => 'normal',
-            'weight' => 'normal',
-        ], $fontPath);
+        $metrics = $pdf->getDomPDF()->getFontMetrics();
+
+        foreach (['normal', 'bold'] as $weight) {
+            $metrics->registerFont([
+                'family' => 'receipt',
+                'style' => 'normal',
+                'weight' => $weight,
+            ], $fontPath);
+        }
 
         $binary = $pdf->output();
 
@@ -76,42 +84,240 @@ class ReceiptService
     private function viewData(Payment $payment, string $receiptNo, string $fontPath): array
     {
         $house = $payment->house;
-        $buildingName = $house->building?->name;
-        $houseText = trim(implode(' ', array_filter([
-            $buildingName,
-            $house->unit,
-            $house->floor.'层',
-            $house->room_number,
-        ])));
-
-        $lines = [];
+        $method = $this->methodLabel($payment->payment_method);
+        $lines = $this->lines($payment, $method);
         $payable = '0.00';
 
-        foreach ($payment->bills->sortBy([['year', 'asc'], ['month', 'asc'], ['id', 'asc']]) as $bill) {
-            $amount = number_format((float) $bill->amount, 2, '.', '');
-            $payable = function_exists('bcadd')
-                ? bcadd($payable, $amount, 2)
-                : number_format(((float) $payable) + ((float) $amount), 2, '.', '');
-            $lines[] = [
-                'name' => $bill->feeStandard?->name ?? '费用',
-                'period' => sprintf('%d年%d月', $bill->year, $bill->month),
-                'amount' => $amount,
-            ];
+        foreach ($lines as $line) {
+            $payable = $this->add($payable, str_replace(',', '', $line['payable']));
         }
+
+        $received = $this->money((string) $payment->amount);
 
         return [
             'fontPath' => str_replace('\\', '/', $fontPath),
-            'communityName' => (string) config('property.community_name'),
+            'title' => config('property.community_name').'电子收款凭证',
             'receiptNo' => $receiptNo,
-            'paidAt' => $payment->paid_at->format('Y-m-d H:i:s'),
-            'houseText' => $houseText,
-            'ownerName' => $house->owner_name ?: '—',
-            'paymentMethod' => $this->methodLabel($payment->payment_method),
-            'operator' => $payment->admin?->name ?: '系统',
+            'roomCode' => $this->roomCode($house),
+            'area' => $this->money((string) $house->area),
+            'ownerName' => $house->owner_name ?: '',
+            'paymentMethod' => $method,
+            'issuedOn' => $payment->paid_at->format('Y-m-d'),
+            'operator' => $payment->admin?->name ?: '',
+            'remark' => $payment->remark ?: '',
             'lines' => $lines,
-            'payable' => $payable,
-            'received' => number_format((float) $payment->amount, 2, '.', ''),
+            'offsetChinese' => '零',
+            'offsetAmount' => '0.00',
+            'payable' => $this->grouped($payable),
+            'payableChinese' => $this->chineseAmount($payable),
+            'received' => $this->grouped($received),
+            'receivedChinese' => $this->chineseAmount($received),
         ];
+    }
+
+    /**
+     * 同一收费项目合并成一行，时段取最早月初到最晚月末。
+     *
+     * @return list<array<string, string>>
+     */
+    private function lines(Payment $payment, string $method): array
+    {
+        $groups = [];
+
+        foreach ($payment->bills->sortBy([['year', 'asc'], ['month', 'asc'], ['id', 'asc']]) as $bill) {
+            $key = (string) $bill->fee_standard_id;
+
+            if (! isset($groups[$key])) {
+                $groups[$key] = [
+                    'name' => $bill->feeStandard?->name ?? '费用',
+                    'standard' => $bill->feeStandard,
+                    'bills' => [],
+                ];
+            }
+
+            $groups[$key]['bills'][] = $bill;
+        }
+
+        $lines = [];
+
+        foreach ($groups as $group) {
+            /** @var list<Bill> $bills */
+            $bills = $group['bills'];
+            $first = $bills[0];
+            $last = $bills[array_key_last($bills)];
+            $start = Carbon::create($first->year, $first->month, 1);
+            $end = Carbon::create($last->year, $last->month, 1)->endOfMonth();
+            $payable = '0.00';
+
+            foreach ($bills as $bill) {
+                $payable = $this->add($payable, $this->money((string) $bill->amount));
+            }
+
+            $lines[] = [
+                'name' => $group['name'],
+                'period' => $start->format('Ymd').'-'.$end->format('Ymd'),
+                'prev_reading' => '',
+                'curr_reading' => '',
+                'usage' => $this->usage($group['standard']),
+                'unit_price' => $this->unitPrice($group['standard']),
+                'payable' => $payable,
+                'discount' => '0.00',
+                'method' => $method,
+                'late_fee' => '0.00',
+                'received' => $this->grouped($payable),
+            ];
+        }
+
+        return $lines;
+    }
+
+    private function roomCode(House $house): string
+    {
+        if ($house->room_code) {
+            return $house->room_code;
+        }
+
+        $building = $house->building?->code ?: $house->building?->name;
+        $unit = preg_replace('/单元$/u', '', (string) $house->unit) ?: '';
+
+        return implode('-', array_filter([
+            $building,
+            $unit,
+            $house->room_number,
+        ], fn ($part) => $part !== null && $part !== ''));
+    }
+
+    private function usage(?FeeStandard $standard): string
+    {
+        if ($standard?->charge_method === FeeStandard::CHARGE_QUANTITY) {
+            return '1.00';
+        }
+
+        return '0.00';
+    }
+
+    private function unitPrice(?FeeStandard $standard): string
+    {
+        if ($standard === null) {
+            return '';
+        }
+
+        $price = $standard->charge_method === FeeStandard::CHARGE_FIXED
+            ? $standard->fixed_amount
+            : $standard->unit_price;
+
+        return $price === null ? '' : $this->money((string) $price);
+    }
+
+    private function money(string $amount): string
+    {
+        return number_format((float) $amount, 2, '.', '');
+    }
+
+    private function grouped(string $amount): string
+    {
+        return number_format((float) $amount, 2, '.', ',');
+    }
+
+    private function add(string $left, string $right): string
+    {
+        if (function_exists('bcadd')) {
+            return bcadd($left, $right, 2);
+        }
+
+        return $this->money((string) (((float) $left) + ((float) $right)));
+    }
+
+    /**
+     * 人民币大写。零金额写成「零」，有角无分时以「整」收尾。
+     */
+    private function chineseAmount(string $amount): string
+    {
+        $amount = $this->money($amount);
+
+        if ($amount === '0.00') {
+            return '零';
+        }
+
+        [$yuan, $cent] = explode('.', $amount);
+        $text = ((int) $yuan) > 0 ? $this->chineseInteger((int) $yuan).'元' : '';
+        $jiao = (int) $cent[0];
+        $fen = (int) $cent[1];
+        $digits = ['零', '壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖'];
+
+        if ($jiao === 0 && $fen === 0) {
+            return $text.'整';
+        }
+
+        if ((int) $yuan > 0 && $jiao === 0) {
+            $text .= '零';
+        }
+
+        if ($jiao > 0) {
+            $text .= $digits[$jiao].'角';
+        }
+
+        if ($fen > 0) {
+            return $text.$digits[$fen].'分';
+        }
+
+        return $text.'整';
+    }
+
+    private function chineseInteger(int $number): string
+    {
+        $digits = ['零', '壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖'];
+        $units = ['', '拾', '佰', '仟'];
+        $sections = ['', '万', '亿'];
+        $result = '';
+        $needZero = false;
+        $sectionIndex = 0;
+
+        while ($number > 0) {
+            $section = $number % 10000;
+
+            if ($needZero) {
+                $result = '零'.$result;
+            }
+
+            if ($section !== 0) {
+                $result = $this->chineseSection($section, $digits, $units).$sections[$sectionIndex].$result;
+            }
+
+            $needZero = $section > 0 && $section < 1000;
+            $number = intdiv($number, 10000);
+            $sectionIndex++;
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param  list<string>  $digits
+     * @param  list<string>  $units
+     */
+    private function chineseSection(int $section, array $digits, array $units): string
+    {
+        $text = '';
+        $zero = true;
+
+        for ($i = 0; $i < 4; $i++) {
+            $digit = $section % 10;
+
+            if ($digit === 0) {
+                if (! $zero) {
+                    $zero = true;
+                    $text = '零'.$text;
+                }
+            } else {
+                $zero = false;
+                $text = $digits[$digit].$units[$i].$text;
+            }
+
+            $section = intdiv($section, 10);
+        }
+
+        return $text;
     }
 
     private function methodLabel(string $method): string

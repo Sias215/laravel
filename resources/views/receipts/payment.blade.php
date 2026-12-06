@@ -7,27 +7,42 @@
             font-family: receipt;
             font-style: normal;
             font-weight: normal;
-            src: url("{{ $fontPath }}") format("opentype");
+            src: url("{{ $fontPath }}") format("truetype");
         }
 
-        * { font-family: receipt, sans-serif; }
+        @font-face {
+            font-family: receipt;
+            font-style: normal;
+            font-weight: bold;
+            src: url("{{ $fontPath }}") format("truetype");
+        }
+
+        @page {
+            margin: 12mm 10mm 10mm;
+        }
+
+        * {
+            font-family: receipt, sans-serif;
+            font-weight: normal;
+        }
 
         body {
             margin: 0;
-            color: #1c2430;
-            font-size: 13px;
+            color: #111;
+            font-size: 12px;
         }
 
         h1 {
-            margin: 0 0 4px;
+            margin: 0;
             text-align: center;
             font-size: 22px;
+            letter-spacing: 1px;
         }
 
-        .sub {
-            margin: 0 0 16px;
+        .copy {
+            margin: 2px 0 10px;
             text-align: center;
-            color: #667085;
+            font-size: 14px;
         }
 
         table {
@@ -36,104 +51,136 @@
         }
 
         .meta td {
-            padding: 4px 0;
-            vertical-align: top;
+            width: 33.33%;
+            padding: 3px 0 4px;
+            font-size: 12px;
+            vertical-align: bottom;
         }
 
-        .meta td.label {
-            width: 88px;
-            color: #667085;
+        .meta td.right {
+            text-align: right;
         }
 
-        .items {
-            margin-top: 16px;
+        .grid {
+            margin-top: 4px;
         }
 
-        .items th,
-        .items td {
-            border: 1px solid #d0d5dd;
-            padding: 6px 8px;
+        .grid th,
+        .grid td {
+            border: 1px solid #222;
+            padding: 5px 3px;
+            font-size: 10px;
+            text-align: center;
+            vertical-align: middle;
+        }
+
+        .grid th {
+            font-size: 10px;
+            line-height: 1.25;
+        }
+
+        .grid td.item {
             text-align: left;
+            padding-left: 4px;
         }
 
-        .items th {
-            background: #f4f7f2;
-        }
-
-        .items td.money,
-        .items th.money {
+        .grid td.num {
             text-align: right;
+            padding-right: 4px;
         }
 
-        .total {
-            margin-top: 12px;
+        .grid tr.data td {
+            height: 28px;
         }
 
-        .total td {
-            padding: 3px 0;
+        .grid tr.sum td {
+            height: 22px;
+            text-align: left;
+            padding-left: 6px;
+            font-size: 11px;
         }
 
-        .total td.value {
+        .grid tr.sum td.num {
             text-align: right;
-            font-size: 15px;
+            padding-right: 4px;
+        }
+
+        .note,
+        .cashier {
+            margin: 8px 0 0;
+            font-size: 12px;
+        }
+
+        .cashier {
+            margin-top: 6px;
         }
     </style>
 </head>
 <body>
-    <h1>{{ $communityName }}</h1>
-    <p class="sub">缴费收据</p>
+    <h1>{{ $title }}</h1>
+    <p class="copy">收据联</p>
 
     <table class="meta">
         <tr>
-            <td class="label">收据编号</td>
-            <td>{{ $receiptNo }}</td>
-            <td class="label">缴费时间</td>
-            <td>{{ $paidAt }}</td>
+            <td>房间代码：{{ $roomCode }}</td>
+            <td>房间面积：{{ $area }}</td>
+            <td class="right">票据号码：{{ $receiptNo }}</td>
         </tr>
         <tr>
-            <td class="label">房屋信息</td>
-            <td colspan="3">{{ $houseText }}</td>
-        </tr>
-        <tr>
-            <td class="label">业主</td>
-            <td>{{ $ownerName }}</td>
-            <td class="label">支付方式</td>
-            <td>{{ $paymentMethod }}</td>
-        </tr>
-        <tr>
-            <td class="label">操作员</td>
-            <td colspan="3">{{ $operator }}</td>
+            <td>收款方式：{{ $paymentMethod }}</td>
+            <td>客户名称：{{ $ownerName }}</td>
+            <td class="right">开票日期：{{ $issuedOn }}</td>
         </tr>
     </table>
 
-    <table class="items">
+    <table class="grid">
         <thead>
             <tr>
-                <th>费用名称</th>
-                <th>账期</th>
-                <th class="money">金额</th>
+                <th style="width: 14%;">收费项目</th>
+                <th style="width: 16%;">收费时段</th>
+                <th style="width: 7%;">上期读数</th>
+                <th style="width: 7%;">本期读数</th>
+                <th style="width: 8%;">计费用量</th>
+                <th style="width: 7%;">单价</th>
+                <th style="width: 9%;">应收金额</th>
+                <th style="width: 8%;">减免金额</th>
+                <th style="width: 8%;">支付方式</th>
+                <th style="width: 7%;">滞纳金</th>
+                <th style="width: 9%;">收款合计</th>
             </tr>
         </thead>
         <tbody>
             @foreach ($lines as $line)
-                <tr>
-                    <td>{{ $line['name'] }}</td>
+                <tr class="data">
+                    <td class="item">{{ $line['name'] }}</td>
                     <td>{{ $line['period'] }}</td>
-                    <td class="money">{{ $line['amount'] }}</td>
+                    <td>{{ $line['prev_reading'] }}</td>
+                    <td>{{ $line['curr_reading'] }}</td>
+                    <td>{{ $line['usage'] }}</td>
+                    <td>{{ $line['unit_price'] }}</td>
+                    <td class="num">{{ $line['payable'] }}</td>
+                    <td class="num">{{ $line['discount'] }}</td>
+                    <td>{{ $line['method'] }}</td>
+                    <td class="num">{{ $line['late_fee'] }}</td>
+                    <td class="num">{{ $line['received'] }}</td>
                 </tr>
             @endforeach
+            <tr class="sum">
+                <td colspan="10">抵账合计（大写）：{{ $offsetChinese }}</td>
+                <td class="num">{{ $offsetAmount }}</td>
+            </tr>
+            <tr class="sum">
+                <td colspan="10">实收合计（大写）：{{ $receivedChinese }}</td>
+                <td class="num">{{ $received }}</td>
+            </tr>
+            <tr class="sum">
+                <td colspan="10">应收合计（大写）：{{ $payableChinese }}</td>
+                <td class="num">{{ $payable }}</td>
+            </tr>
         </tbody>
     </table>
 
-    <table class="total">
-        <tr>
-            <td>应收金额</td>
-            <td class="value">{{ $payable }} 元</td>
-        </tr>
-        <tr>
-            <td>实收金额</td>
-            <td class="value">{{ $received }} 元</td>
-        </tr>
-    </table>
+    <p class="note">备注：{{ $remark }}</p>
+    <p class="cashier">收款人：{{ $operator }}</p>
 </body>
 </html>
