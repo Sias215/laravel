@@ -15,18 +15,20 @@ CREATE TABLE `payments` (
   `subject_id` bigint unsigned NOT NULL COMMENT '对象主键',
   `admin_id` bigint unsigned DEFAULT NULL COMMENT '经办人',
   `amount` decimal(12,2) NOT NULL COMMENT '实收金额',
-  `payment_method` varchar(20) NOT NULL COMMENT '支付方式：cash现金 wechat微信 alipay支付宝 bank银行转账 other其他',
+  `payment_method` varchar(20) NOT NULL COMMENT '支付方式：cash现金 wechat微信 alipay支付宝 bank银行转账 other其他 cs_wechat客服微信 card刷卡 corporate公户',
   `paid_at` timestamp NOT NULL COMMENT '缴费时间',
   `remark` varchar(255) DEFAULT NULL COMMENT '备注',
   `receipt_no` varchar(32) DEFAULT NULL COMMENT '收据编号',
   `receipt_path` varchar(255) DEFAULT NULL COMMENT '收据 PDF 相对路径',
+  `status` tinyint unsigned NOT NULL DEFAULT 1 COMMENT '状态：1有效 0无效',
   `created_at` timestamp NULL DEFAULT NULL COMMENT '创建时间',
   `updated_at` timestamp NULL DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `payments_receipt_no_unique` (`receipt_no`),
   KEY `payments_subject_index` (`subject_type`, `subject_id`),
   KEY `payments_admin_id_index` (`admin_id`),
-  KEY `payments_paid_at_index` (`paid_at`)
+  KEY `payments_paid_at_index` (`paid_at`),
+  KEY `payments_status_index` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='缴费记录';
 
 CREATE TABLE `bill_payment` (
@@ -37,7 +39,7 @@ CREATE TABLE `bill_payment` (
   `created_at` timestamp NULL DEFAULT NULL COMMENT '创建时间',
   `updated_at` timestamp NULL DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `bill_payment_bill_id_unique` (`bill_id`),
+  KEY `bill_payment_bill_id_index` (`bill_id`),
   CONSTRAINT `bill_payment_payment_id_foreign` FOREIGN KEY (`payment_id`) REFERENCES `payments` (`id`),
   CONSTRAINT `bill_payment_bill_id_foreign` FOREIGN KEY (`bill_id`) REFERENCES `bills` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='缴费与账单';
@@ -55,6 +57,16 @@ class Payment extends Model
 
     public const METHOD_OTHER = 'other';
 
+    public const METHOD_CS_WECHAT = 'cs_wechat';
+
+    public const METHOD_CARD = 'card';
+
+    public const METHOD_CORPORATE = 'corporate';
+
+    public const STATUS_VALID = 1;
+
+    public const STATUS_INVALID = 0;
+
     protected $table = 'payments';
 
     /**
@@ -70,6 +82,7 @@ class Payment extends Model
         'remark',
         'receipt_no',
         'receipt_path',
+        'status',
     ];
 
     /**
@@ -96,6 +109,24 @@ class Payment extends Model
             'admin_id' => 'integer',
             'amount' => 'decimal:2',
             'paid_at' => 'datetime',
+            'status' => 'integer',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function methods(): array
+    {
+        return [
+            self::METHOD_CASH => '现金',
+            self::METHOD_WECHAT => '微信',
+            self::METHOD_ALIPAY => '支付宝',
+            self::METHOD_BANK => '银行转账',
+            self::METHOD_OTHER => '其他',
+            self::METHOD_CS_WECHAT => '客服微信',
+            self::METHOD_CARD => '刷卡',
+            self::METHOD_CORPORATE => '公户',
         ];
     }
 

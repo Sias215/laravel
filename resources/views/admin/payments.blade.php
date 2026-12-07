@@ -6,7 +6,7 @@
 @section('content')
     <header class="mb-6">
         <h1 class="text-2xl font-bold tracking-tight text-gray-950">缴费</h1>
-        <p class="mt-1 text-sm text-gray-500">先选择房屋、门面房或车位，再勾选未缴费订单。确认后按类型生成收据。</p>
+        <p class="mt-1 text-sm text-gray-500">先选择房屋、门面房或车位，再勾选未缴费订单。应收金额按收费标准生成，实收金额可改，确认后按类型生成收据。</p>
     </header>
     <div class="fi-notice-ok" id="notice" style="display:none"></div>
     <div class="grid items-start gap-6 xl:grid-cols-2">
@@ -48,13 +48,17 @@
             <form id="pay-form" class="grid gap-6 p-6">
                 <div class="grid gap-2" id="unpaid-bills"><p class="text-sm text-gray-500">先搜索并选择一个缴费对象。</p></div>
                 <div class="grid gap-6 border-t border-gray-200 pt-6 sm:grid-cols-2">
-                    <label class="fi-label">实收金额<input class="fi-input" id="pay-amount" type="number" step="0.01" readonly></label>
+                    <label class="fi-label">应收金额<input class="fi-input" id="pay-payable" type="text" readonly></label>
+                    <label class="fi-label">实收金额<input class="fi-input" id="pay-amount" type="number" min="0.01" step="0.01"></label>
                     <label class="fi-label">支付方式
                         <select class="fi-input" id="pay-method">
                             <option value="cash">现金</option>
                             <option value="wechat">微信</option>
                             <option value="alipay">支付宝</option>
                             <option value="bank">银行转账</option>
+                            <option value="cs_wechat">客服微信</option>
+                            <option value="card">刷卡</option>
+                            <option value="corporate">公户</option>
                             <option value="other">其他</option>
                         </select>
                     </label>

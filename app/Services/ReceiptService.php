@@ -114,8 +114,6 @@ class ReceiptService
             'operator' => $payment->admin?->name ?: '',
             'remark' => $payment->remark ?: '',
             'lines' => $lines,
-            'offsetChinese' => '零',
-            'offsetAmount' => '0.00',
             'payable' => $this->grouped($payable),
             'payableChinese' => $this->chineseAmount($payable),
             'received' => $this->grouped($received),
@@ -156,23 +154,23 @@ class ReceiptService
             $start = Carbon::create($first->year, $first->month, 1);
             $end = Carbon::create($last->year, $last->month, 1)->endOfMonth();
             $payable = '0.00';
+            $received = '0.00';
 
             foreach ($bills as $bill) {
                 $payable = $this->add($payable, $this->money((string) $bill->amount));
+                $received = $this->add($received, $this->money((string) ($bill->pivot->amount ?? $bill->amount)));
             }
 
             $lines[] = [
                 'name' => $group['name'],
                 'period' => $start->format('Ymd').'-'.$end->format('Ymd'),
-                'prev_reading' => '',
-                'curr_reading' => '',
                 'usage' => $this->usage($group['standard'], $first),
                 'unit_price' => $this->unitPrice($group['standard']),
                 'payable' => $payable,
                 'discount' => '0.00',
                 'method' => $method,
                 'late_fee' => '0.00',
-                'received' => $this->grouped($payable),
+                'received' => $this->grouped($received),
             ];
         }
 
@@ -314,12 +312,6 @@ class ReceiptService
 
     private function methodLabel(string $method): string
     {
-        return match ($method) {
-            Payment::METHOD_CASH => '现金',
-            Payment::METHOD_WECHAT => '微信',
-            Payment::METHOD_ALIPAY => '支付宝',
-            Payment::METHOD_BANK => '银行转账',
-            default => '其他',
-        };
+        return Payment::methods()[$method] ?? '其他';
     }
 }

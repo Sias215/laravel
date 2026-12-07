@@ -136,17 +136,15 @@
     <table class="grid">
         <thead>
             <tr>
-                <th style="width: 14%;">收费项目</th>
-                <th style="width: 16%;">收费时段</th>
-                <th style="width: 7%;">上期读数</th>
-                <th style="width: 7%;">本期读数</th>
-                <th style="width: 8%;">计费用量</th>
-                <th style="width: 7%;">单价</th>
-                <th style="width: 9%;">应收金额</th>
-                <th style="width: 8%;">减免金额</th>
-                <th style="width: 8%;">支付方式</th>
-                <th style="width: 7%;">滞纳金</th>
-                <th style="width: 9%;">收款合计</th>
+                <th style="width: 16%;">收费项目</th>
+                <th style="width: 18%;">收费时段</th>
+                <th style="width: 10%;">计费用量</th>
+                <th style="width: 8%;">单价</th>
+                <th style="width: 12%;">应收金额</th>
+                <th style="width: 10%;">减免金额</th>
+                <th style="width: 10%;">支付方式</th>
+                <th style="width: 8%;">滞纳金</th>
+                <th style="width: 8%;">收款合计</th>
             </tr>
         </thead>
         <tbody>
@@ -154,8 +152,6 @@
                 <tr class="data">
                     <td class="item">{{ $line['name'] }}</td>
                     <td>{{ $line['period'] }}</td>
-                    <td>{{ $line['prev_reading'] }}</td>
-                    <td>{{ $line['curr_reading'] }}</td>
                     <td>{{ $line['usage'] }}</td>
                     <td>{{ $line['unit_price'] }}</td>
                     <td class="num">{{ $line['payable'] }}</td>
@@ -166,15 +162,11 @@
                 </tr>
             @endforeach
             <tr class="sum">
-                <td colspan="10">抵账合计（大写）：{{ $offsetChinese }}</td>
-                <td class="num">{{ $offsetAmount }}</td>
-            </tr>
-            <tr class="sum">
-                <td colspan="10">实收合计（大写）：{{ $receivedChinese }}</td>
+                <td colspan="8">实收合计（大写）：{{ $receivedChinese }}</td>
                 <td class="num">{{ $received }}</td>
             </tr>
             <tr class="sum">
-                <td colspan="10">应收合计（大写）：{{ $payableChinese }}</td>
+                <td colspan="8">应收合计（大写）：{{ $payableChinese }}</td>
                 <td class="num">{{ $payable }}</td>
             </tr>
         </tbody>

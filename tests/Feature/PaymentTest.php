@@ -87,9 +87,9 @@ class PaymentTest extends TestCase
 
         $this->withToken($this->token)->postJson('/api/admin/payments', [
             'bill_ids' => [$january->id, $february->id],
-            'amount' => 180,
+            'amount' => 0,
             'payment_method' => 'wechat',
-        ])->assertStatus(422)->assertJsonPath('message', '实收金额与应收合计不一致');
+        ])->assertStatus(422)->assertJsonPath('message', '实收金额必须大于 0');
 
         $this->withToken($this->token)->postJson('/api/admin/payments', [
             'bill_ids' => [$january->id, $otherBill->id],
@@ -108,6 +108,7 @@ class PaymentTest extends TestCase
             ->assertJsonPath('message', '缴费成功')
             ->assertJsonPath('data.amount', '180.50')
             ->assertJsonPath('data.payment_method', 'wechat')
+            ->assertJsonPath('data.status', 1)
             ->assertJsonPath('data.admin_id', $this->admin->id)
             ->assertJsonCount(2, 'data.bills');
 
@@ -135,7 +136,7 @@ class PaymentTest extends TestCase
         $this->withToken($this->token)
             ->getJson('/api/admin/payment-orders?status=paid&type=house')
             ->assertOk()
-            ->assertJsonPath('data.pagination.total', 3);
+            ->assertJsonPath('data.pagination.total', 2);
 
         $this->withToken($this->token)
             ->getJson('/api/admin/payment-orders/unpaid?type=house&subject_id='.$house->id)
@@ -148,6 +149,114 @@ class PaymentTest extends TestCase
             'amount' => 100,
             'payment_method' => 'cash',
         ])->assertStatus(422)->assertJsonPath('message', '只能缴纳未缴费账单');
+    }
+
+    public function test_custom_received_amount_summary_and_void(): void
+    {
+        $building = Building::query()->create([
+            'name' => '2号楼',
+            'total_floors' => 6,
+            'status' => 1,
+        ]);
+        $house = $this->house($building->id, '201');
+        $property = FeeStandard::query()->create([
+            'name' => '物业费',
+            'type' => FeeStandard::TYPE_HOUSE,
+            'charge_method' => FeeStandard::CHARGE_AREA,
+            'unit_price' => 2,
+            'cycle' => FeeStandard::CYCLE_MONTH,
+            'status' => 1,
+        ]);
+        $water = FeeStandard::query()->create([
+            'name' => '水费',
+            'type' => FeeStandard::TYPE_HOUSE,
+            'charge_method' => FeeStandard::CHARGE_FIXED,
+            'fixed_amount' => 30,
+            'cycle' => FeeStandard::CYCLE_MONTH,
+            'status' => 1,
+        ]);
+
+        $propertyBill = $this->bill($house->id, $property->id, 12, '100.00');
+        $another = $this->bill($house->id, $property->id, 11, '50.00');
+        $waterBill = $this->bill($house->id, $water->id, 12, '30.00');
+
+        $this->withToken($this->token)->postJson('/api/admin/payments', [
+            'bill_ids' => [$propertyBill->id],
+            'amount' => 80,
+            'payment_method' => 'cs_wechat',
+        ])->assertCreated()
+            ->assertJsonPath('data.amount', '80.00')
+            ->assertJsonPath('data.payment_method', 'cs_wechat');
+
+        $this->withToken($this->token)->postJson('/api/admin/payments', [
+            'bill_ids' => [$another->id],
+            'amount' => 40,
+            'payment_method' => 'corporate',
+        ])->assertCreated()->assertJsonPath('data.payment_method', 'corporate');
+
+        $this->withToken($this->token)->postJson('/api/admin/payments', [
+            'bill_ids' => [$waterBill->id],
+            'amount' => 30,
+            'payment_method' => 'card',
+        ])->assertCreated();
+
+        $propertyBill->refresh();
+        $this->assertSame('80.00', $propertyBill->paid_amount);
+        $this->assertSame(Bill::STATUS_PAID, $propertyBill->status);
+
+        $this->withToken($this->token)
+            ->getJson('/api/admin/payment-orders/summary?year=2026&month=12')
+            ->assertOk()
+            ->assertJsonPath('data.fee_standard_name', '物业费')
+            ->assertJsonPath('data.receivable_amount', '100.00')
+            ->assertJsonPath('data.received_amount', '80.00')
+            ->assertJsonPath('data.arrears_amount', '20.00');
+
+        $this->withToken($this->token)
+            ->getJson('/api/admin/payment-orders/summary?year=2026&month=12&fee_standard_id='.$water->id)
+            ->assertOk()
+            ->assertJsonPath('data.receivable_amount', '30.00')
+            ->assertJsonPath('data.received_amount', '30.00')
+            ->assertJsonPath('data.arrears_amount', '0.00');
+
+        $this->withToken($this->token)
+            ->deleteJson('/api/admin/payment-orders/'.$propertyBill->id)
+            ->assertOk()
+            ->assertJsonPath('message', '已改为未缴费');
+
+        $propertyBill->refresh();
+        $this->assertSame(Bill::STATUS_UNPAID, $propertyBill->status);
+        $this->assertSame('0.00', $propertyBill->paid_amount);
+        $this->assertNull($propertyBill->paid_at);
+        $this->assertSame(Payment::STATUS_INVALID, Payment::query()->where('payment_method', 'cs_wechat')->value('status'));
+
+        $this->withToken($this->token)
+            ->getJson('/api/admin/payment-orders?status=paid')
+            ->assertOk()
+            ->assertJsonPath('data.pagination.total', 2);
+
+        $this->withToken($this->token)
+            ->getJson('/api/admin/payment-orders/summary?year=2026&month=12&fee_standard_id='.$property->id)
+            ->assertOk()
+            ->assertJsonPath('data.received_amount', '0.00')
+            ->assertJsonPath('data.arrears_amount', '100.00');
+
+        $this->withToken($this->token)
+            ->deleteJson('/api/admin/payment-orders/'.$propertyBill->id)
+            ->assertStatus(422)
+            ->assertJsonPath('message', '只能删除已缴费订单');
+
+        $this->withToken($this->token)->postJson('/api/admin/payments', [
+            'bill_ids' => [$propertyBill->id],
+            'amount' => 100,
+            'payment_method' => 'cash',
+        ])->assertCreated();
+
+        $this->withToken($this->token)
+            ->getJson('/api/admin/payment-orders/summary?year=2026&month=12&fee_standard_id='.$property->id)
+            ->assertOk()
+            ->assertJsonPath('data.received_amount', '100.00')
+            ->assertJsonPath('data.arrears_amount', '0.00');
     }
 
     private function house(int $buildingId, string $roomNumber): House

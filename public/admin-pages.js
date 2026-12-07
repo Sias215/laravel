@@ -3,7 +3,7 @@
 
     const feeTypes = { house: '房屋', vehicle: '车辆', storefront: '门面房' };
     const chargeMethods = { area: '按面积', fixed: '固定金额' };
-    const payMethods = { cash: '现金', wechat: '微信', alipay: '支付宝', bank: '银行转账', other: '其他' };
+    const payMethods = { cash: '现金', wechat: '微信', alipay: '支付宝', bank: '银行转账', cs_wechat: '客服微信', card: '刷卡', corporate: '公户', other: '其他' };
 
     function statusText(status) {
         const enabled = Number(status) === 1;
@@ -485,13 +485,39 @@
     async function paymentOrders() {
         const table = document.querySelector('#order-table tbody');
         const pagerBox = document.getElementById('order-pager');
+        const summaryStandard = document.getElementById('summary-standard');
         let page = 1;
         let status = 'unpaid';
+        let summaryReady = false;
 
         function markStatus(next) {
             status = next;
             document.getElementById('orders-unpaid').className = 'fi-btn ' + (status === 'unpaid' ? 'fi-btn-primary' : 'fi-btn-gray');
             document.getElementById('orders-paid').className = 'fi-btn ' + (status === 'paid' ? 'fi-btn-primary' : 'fi-btn-gray');
+        }
+
+        async function loadSummary() {
+            const params = new URLSearchParams();
+            const period = document.getElementById('summary-month').value;
+            if (period) {
+                const [year, month] = period.split('-');
+                params.set('year', year);
+                params.set('month', String(Number(month)));
+            }
+            if (summaryReady && summaryStandard.value) {
+                params.set('fee_standard_id', summaryStandard.value);
+            }
+            const payload = await request('/api/admin/payment-orders/summary?' + params.toString());
+            const data = payload.data;
+            if (!summaryReady) {
+                summaryStandard.innerHTML = (data.standards || []).map((item) => `<option value="${esc(item.id)}">${esc(item.name)}</option>`).join('') || '<option value="">暂无收费标准</option>';
+                summaryReady = true;
+            }
+            if (data.fee_standard_id) summaryStandard.value = String(data.fee_standard_id);
+            document.getElementById('summary-month').value = data.year + '-' + String(data.month).padStart(2, '0');
+            document.getElementById('summary-receivable').textContent = data.receivable_amount;
+            document.getElementById('summary-received').textContent = data.received_amount;
+            document.getElementById('summary-arrears').textContent = data.arrears_amount;
         }
 
         async function load(nextPage) {
@@ -510,7 +536,11 @@
             }
             const payload = await request('/api/admin/payment-orders?' + params.toString());
             const statusText = { unpaid: '未缴费', paid: '已缴费' };
-            table.innerHTML = payload.data.list.map((item) => `
+            table.innerHTML = payload.data.list.map((item) => {
+                const remove = item.status === 'paid' && can('payments.delete')
+                    ? `<button type="button" class="fi-btn fi-btn-danger" data-void-order="${item.id}">删除</button>`
+                    : '';
+                return `
                 <tr>
                     <td>${esc(item.subject_type_label)}</td>
                     <td>${esc(item.subject_label || '—')}</td>
@@ -520,8 +550,22 @@
                     <td>${esc(item.amount)}</td>
                     <td>${esc(statusText[item.status] || item.status)}</td>
                     <td>${textOrDash(item.paid_at)}</td>
+                    <td>${remove}</td>
                 </tr>
-            `).join('') || emptyRow(8, status === 'paid' ? '还没有已缴费订单' : '还没有未缴费订单');
+            `;
+            }).join('') || emptyRow(9, status === 'paid' ? '还没有已缴费订单' : '还没有未缴费订单');
+            table.querySelectorAll('[data-void-order]').forEach((button) => {
+                button.addEventListener('click', async () => {
+                    if (!window.confirm('删除后这笔缴费会变为无效，同一次缴纳的账单都会回到未缴费。确定删除？')) return;
+                    try {
+                        await request('/api/admin/payment-orders/' + button.dataset.voidOrder, { method: 'DELETE' });
+                        notify('已改为未缴费');
+                        await Promise.all([load(page), loadSummary()]);
+                    } catch (error) {
+                        notify(error.message, true);
+                    }
+                });
+            });
             pager(pagerBox, payload.data.pagination, load);
         }
 
@@ -534,13 +578,15 @@
             load(1).catch((error) => notify(error.message, true));
         });
         document.getElementById('orders-search').addEventListener('click', () => load(1).catch((error) => notify(error.message, true)));
-        await load(1);
+        document.getElementById('summary-search').addEventListener('click', () => loadSummary().catch((error) => notify(error.message, true)));
+        await Promise.all([load(1), loadSummary()]);
     }
 
     async function payments() {
         const typeInput = document.getElementById('pay-type');
         const results = document.getElementById('subject-results');
         const billsBox = document.getElementById('unpaid-bills');
+        const payable = document.getElementById('pay-payable');
         const amount = document.getElementById('pay-amount');
         const filters = {
             house: document.getElementById('pay-filters-house'),
@@ -560,12 +606,15 @@
             results.innerHTML = '';
             billsBox.innerHTML = '<p class="text-sm text-gray-500">先搜索并选择一个缴费对象。</p>';
             subjectId = null;
+            payable.value = '';
             amount.value = '';
         }
 
         function refreshAmount() {
             const total = [...billsBox.querySelectorAll('input:checked')].reduce((sum, input) => sum + cents(input.dataset.amount), 0);
-            amount.value = (total / 100).toFixed(2);
+            const value = (total / 100).toFixed(2);
+            payable.value = value;
+            amount.value = value;
         }
 
         async function loadBills(id) {

@@ -34,7 +34,7 @@ class PermissionCatalog
         ],
         'payments' => [
             'label' => '缴费管理',
-            'actions' => ['view' => '查看', 'create' => '收费'],
+            'actions' => ['view' => '查看', 'create' => '收费', 'delete' => '删除'],
         ],
         'arrears' => [
             'label' => '欠费查询',
@@ -139,6 +139,10 @@ class PermissionCatalog
         }
 
         if (preg_match('#^api/admin/payment-orders(/|$)#', $path)) {
+            if ($method === 'DELETE') {
+                return 'payments.delete';
+            }
+
             return ['payments.view', 'payments.create'];
         }
 
