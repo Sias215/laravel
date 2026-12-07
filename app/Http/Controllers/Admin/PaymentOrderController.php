@@ -161,7 +161,7 @@ class PaymentOrderController extends AdminController
     }
 
     /**
-     * 按账期和收费标准汇总应收、已收、欠费。未传标准时默认物业费，未传月份时默认本月。
+     * 按账期和收费标准汇总应收、已收、欠费。未传标准时默认住宅物业费，未传月份时默认本月。
      */
     public function summary(Request $request): JsonResponse
     {
@@ -192,7 +192,7 @@ class PaymentOrderController extends AdminController
         $standardId = $request->filled('fee_standard_id') ? $request->integer('fee_standard_id') : null;
 
         if ($standardId === null) {
-            $standardId = $standards->firstWhere('name', '物业费')?->id;
+            $standardId = $standards->firstWhere('name', '住宅物业费')?->id;
         }
 
         $standard = $standardId === null ? null : $standards->firstWhere('id', $standardId);

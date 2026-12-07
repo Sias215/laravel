@@ -21,15 +21,15 @@
         <div class="grid gap-4 p-6 sm:grid-cols-3">
             <div>
                 <p class="text-sm text-gray-500">应收金额</p>
-                <p class="mt-1 text-2xl font-semibold text-gray-950" id="summary-receivable">0.00</p>
+                <p class="mt-1 text-2xl font-semibold text-gray-950" id="summary-receivable">0.00元</p>
             </div>
             <div>
                 <p class="text-sm text-gray-500">已收金额</p>
-                <p class="mt-1 text-2xl font-semibold text-gray-950" id="summary-received">0.00</p>
+                <p class="mt-1 text-2xl font-semibold text-gray-950" id="summary-received">0.00元</p>
             </div>
             <div>
                 <p class="text-sm text-gray-500">欠费金额</p>
-                <p class="mt-1 text-2xl font-semibold text-gray-950" id="summary-arrears">0.00</p>
+                <p class="mt-1 text-2xl font-semibold text-gray-950" id="summary-arrears">0.00元</p>
             </div>
         </div>
     </section>

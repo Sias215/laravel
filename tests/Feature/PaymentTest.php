@@ -160,7 +160,7 @@ class PaymentTest extends TestCase
         ]);
         $house = $this->house($building->id, '201');
         $property = FeeStandard::query()->create([
-            'name' => '物业费',
+            'name' => '住宅物业费',
             'type' => FeeStandard::TYPE_HOUSE,
             'charge_method' => FeeStandard::CHARGE_AREA,
             'unit_price' => 2,
@@ -207,7 +207,7 @@ class PaymentTest extends TestCase
         $this->withToken($this->token)
             ->getJson('/api/admin/payment-orders/summary?year=2026&month=12')
             ->assertOk()
-            ->assertJsonPath('data.fee_standard_name', '物业费')
+            ->assertJsonPath('data.fee_standard_name', '住宅物业费')
             ->assertJsonPath('data.receivable_amount', '100.00')
             ->assertJsonPath('data.received_amount', '80.00')
             ->assertJsonPath('data.arrears_amount', '20.00');

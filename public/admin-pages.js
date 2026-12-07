@@ -14,6 +14,22 @@
         return `<span class="${value ? 'fi-badge-success' : 'fi-badge-gray'}">${value ? '是' : '否'}</span>`;
     }
 
+    function formatAmount(value) {
+        const number = Number(value);
+        const amount = Number.isFinite(number) ? Math.abs(number) : 0;
+        const sign = number < 0 ? '-' : '';
+        let scaled = amount;
+        let unit = '元';
+        if (amount >= 10000) {
+            scaled = amount / 10000;
+            unit = '万';
+        } else if (amount >= 1000) {
+            scaled = amount / 1000;
+            unit = '千';
+        }
+        return sign + scaled.toFixed(2) + unit;
+    }
+
     function emptyRow(cols, text) {
         return `<tr><td class="fi-empty" colspan="${cols}">${text}</td></tr>`;
     }
@@ -496,9 +512,15 @@
             document.getElementById('orders-paid').className = 'fi-btn ' + (status === 'paid' ? 'fi-btn-primary' : 'fi-btn-gray');
         }
 
+        const summaryMonth = document.getElementById('summary-month');
+        if (!summaryMonth.value) {
+            const now = new Date();
+            summaryMonth.value = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+        }
+
         async function loadSummary() {
             const params = new URLSearchParams();
-            const period = document.getElementById('summary-month').value;
+            const period = summaryMonth.value;
             if (period) {
                 const [year, month] = period.split('-');
                 params.set('year', year);
@@ -514,10 +536,10 @@
                 summaryReady = true;
             }
             if (data.fee_standard_id) summaryStandard.value = String(data.fee_standard_id);
-            document.getElementById('summary-month').value = data.year + '-' + String(data.month).padStart(2, '0');
-            document.getElementById('summary-receivable').textContent = data.receivable_amount;
-            document.getElementById('summary-received').textContent = data.received_amount;
-            document.getElementById('summary-arrears').textContent = data.arrears_amount;
+            summaryMonth.value = data.year + '-' + String(data.month).padStart(2, '0');
+            document.getElementById('summary-receivable').textContent = formatAmount(data.receivable_amount);
+            document.getElementById('summary-received').textContent = formatAmount(data.received_amount);
+            document.getElementById('summary-arrears').textContent = formatAmount(data.arrears_amount);
         }
 
         async function load(nextPage) {
