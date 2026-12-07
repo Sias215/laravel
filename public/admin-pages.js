@@ -625,6 +625,122 @@
             vehicle: document.getElementById('pay-filters-vehicle'),
         };
         let subjectId = null;
+        let receiptUrl = '';
+        let receiptName = '';
+        let pdfJsPromise = null;
+        const previewDialog = document.getElementById('receipt-preview');
+        const previewStatus = document.getElementById('receipt-preview-status');
+        const previewPages = document.getElementById('receipt-preview-pages');
+        const printButton = document.getElementById('receipt-print');
+        const printFrame = document.getElementById('receipt-print-frame');
+        const reopenButton = document.getElementById('receipt-preview-open');
+        bindModal(previewDialog);
+
+        printButton.addEventListener('click', () => {
+            if (!receiptUrl || !printFrame.contentWindow) return;
+            printFrame.contentWindow.focus();
+            printFrame.contentWindow.print();
+        });
+
+        document.getElementById('receipt-download').addEventListener('click', () => {
+            if (!receiptUrl) return;
+            const link = document.createElement('a');
+            link.href = receiptUrl;
+            link.download = receiptName || '收据.pdf';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+        });
+
+        function loadPdfJs() {
+            if (window.pdfjsLib) {
+                window.pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.js';
+                return Promise.resolve();
+            }
+            if (!pdfJsPromise) {
+                pdfJsPromise = new Promise((resolve, reject) => {
+                    const script = document.createElement('script');
+                    script.src = '/vendor/pdfjs/pdf.min.js';
+                    script.onload = () => {
+                        window.pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.js';
+                        resolve();
+                    };
+                    script.onerror = () => reject(new Error('收据预览组件加载失败'));
+                    document.head.appendChild(script);
+                });
+            }
+            return pdfJsPromise;
+        }
+
+        async function fetchReceipt(url) {
+            const response = await fetch(url, {
+                headers: { Authorization: 'Bearer ' + localStorage.getItem('admin_token') },
+            });
+            if (response.status === 401) {
+                localStorage.removeItem('admin_token');
+                window.location.replace('/admin/login');
+                throw new Error('请重新登录');
+            }
+            if (!response.ok) {
+                const payload = await response.json().catch(() => ({}));
+                throw new Error(payload.message || '收据加载失败');
+            }
+            return response.blob();
+        }
+
+        async function renderReceipt(blob) {
+            await loadPdfJs();
+            const data = new Uint8Array(await blob.arrayBuffer());
+            const pdf = await window.pdfjsLib.getDocument({ data }).promise;
+            const width = Math.max(document.getElementById('receipt-preview-scroll').clientWidth - 32, 640);
+            previewPages.innerHTML = '';
+            for (let index = 1; index <= pdf.numPages; index += 1) {
+                const page = await pdf.getPage(index);
+                const base = page.getViewport({ scale: 1 });
+                const pixelRatio = Math.max(window.devicePixelRatio || 1, 1);
+                const viewport = page.getViewport({ scale: (width / base.width) * pixelRatio });
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.floor(viewport.width);
+                canvas.height = Math.floor(viewport.height);
+                canvas.className = 'fi-receipt-page';
+                canvas.style.width = width + 'px';
+                canvas.setAttribute('aria-label', '收据第 ' + index + ' 页');
+                previewPages.appendChild(canvas);
+                await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+            }
+            previewStatus.hidden = true;
+        }
+
+        function preparePrint(blob) {
+            printButton.disabled = true;
+            if (receiptUrl) URL.revokeObjectURL(receiptUrl);
+            receiptUrl = URL.createObjectURL(blob);
+            return new Promise((resolve) => {
+                let settled = false;
+                const done = () => {
+                    if (settled) return;
+                    settled = true;
+                    printButton.disabled = false;
+                    resolve();
+                };
+                printFrame.onload = () => window.setTimeout(done, 400);
+                printFrame.src = receiptUrl;
+                window.setTimeout(done, 2000);
+            });
+        }
+
+        async function openReceipt(url, receiptNo) {
+            receiptName = receiptNo + '.pdf';
+            document.getElementById('receipt-preview-title').textContent = '收据预览 ' + receiptNo;
+            previewStatus.hidden = false;
+            previewStatus.textContent = '正在生成预览';
+            previewPages.innerHTML = '';
+            printButton.disabled = true;
+            reopenButton.hidden = false;
+            if (!previewDialog.open) previewDialog.showModal();
+            const blob = await fetchReceipt(url);
+            await Promise.all([preparePrint(blob), renderReceipt(blob)]);
+        }
 
         function currentType() {
             return typeInput.value;
@@ -738,15 +854,10 @@
                     }),
                 });
                 notify('缴费成功，收据编号 ' + payload.data.receipt_no);
-                const receipt = document.getElementById('receipt-download');
-                receipt.hidden = false;
-                receipt.onclick = async () => {
-                    try {
-                        await download(payload.data.receipt_url, payload.data.receipt_no + '.pdf');
-                    } catch (error) {
-                        notify(error.message, true);
-                    }
+                reopenButton.onclick = () => {
+                    openReceipt(payload.data.receipt_url, payload.data.receipt_no).catch((error) => notify(error.message, true));
                 };
+                await openReceipt(payload.data.receipt_url, payload.data.receipt_no);
                 await loadBills(subjectId);
             } catch (error) {
                 notify(error.message, true);

@@ -166,4 +166,21 @@
     .fi-empty {
         @apply px-3 py-8 text-center text-sm text-gray-500;
     }
+
+    .fi-receipt-page {
+        display: block;
+        max-width: 100%;
+        height: auto;
+        background: #fff;
+        box-shadow: 0 1px 2px rgb(3 7 18 / 0.08);
+    }
+
+    .receipt-print-frame {
+        position: fixed;
+        left: -10000px;
+        top: 0;
+        width: 1200px;
+        height: 850px;
+        border: 0;
+    }
 }

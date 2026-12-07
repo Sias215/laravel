@@ -6,7 +6,7 @@
 @section('content')
     <header class="mb-6">
         <h1 class="text-2xl font-bold tracking-tight text-gray-950">缴费</h1>
-        <p class="mt-1 text-sm text-gray-500">先选择房屋、门面房或车位，再勾选未缴费订单。应收金额按收费标准生成，实收金额可改，确认后按类型生成收据。</p>
+        <p class="mt-1 text-sm text-gray-500">先选择房屋、门面房或车位，再勾选未缴费订单。应收金额按收费标准生成，实收金额可改，确认后可预览收据并在这台电脑上打印。</p>
     </header>
     <div class="fi-notice-ok" id="notice" style="display:none"></div>
     <div class="grid items-start gap-6 xl:grid-cols-2">
@@ -65,10 +65,25 @@
                     <label class="fi-label sm:col-span-2">备注<input class="fi-input" id="pay-remark" maxlength="255"></label>
                     <div class="flex flex-wrap gap-3 sm:col-span-2">
                         <button class="fi-btn fi-btn-primary hidden" data-perm="payments.create" type="submit">确认缴费</button>
-                        <button class="fi-btn fi-btn-gray" type="button" id="receipt-download" hidden>下载收据</button>
+                        <button class="fi-btn fi-btn-gray" type="button" id="receipt-preview-open" hidden>预览收据</button>
                     </div>
                 </div>
             </form>
         </section>
     </div>
+    <dialog class="fi-modal" id="receipt-preview" style="width: min(72rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem);">
+        <div class="fi-section-header">
+            <h2 id="receipt-preview-title">收据预览</h2>
+            <button class="fi-btn fi-btn-gray" type="button" data-close-modal>关闭</button>
+        </div>
+        <div class="overflow-auto bg-gray-100 p-4" id="receipt-preview-scroll" style="max-height: calc(100vh - 12rem);">
+            <p class="text-sm text-gray-500" id="receipt-preview-status">正在生成预览</p>
+            <div class="grid justify-items-center gap-4" id="receipt-preview-pages"></div>
+        </div>
+        <div class="flex flex-wrap justify-end gap-3 border-t border-gray-200 px-6 py-4">
+            <button class="fi-btn fi-btn-gray" type="button" id="receipt-download">下载收据</button>
+            <button class="fi-btn fi-btn-primary" type="button" id="receipt-print" disabled>打印</button>
+        </div>
+    </dialog>
+    <iframe id="receipt-print-frame" class="receipt-print-frame" title="打印收据"></iframe>
 @endsection
