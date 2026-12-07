@@ -13,7 +13,7 @@
         <div class="fi-section-header">
             <h2>统计汇总</h2>
             <div class="flex flex-wrap items-center gap-3">
-                <input class="fi-input w-full sm:w-40" id="summary-month" type="month">
+                <input class="fi-input w-full sm:w-40" id="summary-month" type="month" value="{{ now('Asia/Shanghai')->format('Y-m') }}">
                 <select class="fi-input" id="summary-standard"></select>
                 <button class="fi-btn fi-btn-gray" type="button" id="summary-search">查询</button>
             </div>
@@ -47,7 +47,8 @@
                     <option value="vehicle">车辆</option>
                     <option value="storefront">门面房</option>
                 </select>
-                <input class="fi-input w-full sm:w-40" id="orders-month" type="month">
+                <select class="fi-input" id="orders-standard"></select>
+                <input class="fi-input w-full sm:w-40" id="orders-month" type="month" value="{{ now('Asia/Shanghai')->format('Y-m') }}">
                 <button class="fi-btn fi-btn-gray" type="button" id="orders-search">查询</button>
             </div>
         </div>

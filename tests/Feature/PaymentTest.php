@@ -213,6 +213,17 @@ class PaymentTest extends TestCase
             ->assertJsonPath('data.arrears_amount', '20.00');
 
         $this->withToken($this->token)
+            ->getJson('/api/admin/payment-orders?status=unpaid&year=2026&month=12&fee_standard_id='.$property->id)
+            ->assertOk()
+            ->assertJsonPath('data.pagination.total', 0);
+
+        $this->withToken($this->token)
+            ->getJson('/api/admin/payment-orders?status=paid&year=2026&month=12&fee_standard_id='.$property->id)
+            ->assertOk()
+            ->assertJsonPath('data.pagination.total', 1)
+            ->assertJsonPath('data.list.0.fee_name', '住宅物业费');
+
+        $this->withToken($this->token)
             ->getJson('/api/admin/payment-orders/summary?year=2026&month=12&fee_standard_id='.$water->id)
             ->assertOk()
             ->assertJsonPath('data.receivable_amount', '30.00')

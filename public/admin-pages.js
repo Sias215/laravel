@@ -502,6 +502,9 @@
         const table = document.querySelector('#order-table tbody');
         const pagerBox = document.getElementById('order-pager');
         const summaryStandard = document.getElementById('summary-standard');
+        const ordersStandard = document.getElementById('orders-standard');
+        const summaryMonth = document.getElementById('summary-month');
+        const ordersMonth = document.getElementById('orders-month');
         let page = 1;
         let status = 'unpaid';
         let summaryReady = false;
@@ -512,10 +515,11 @@
             document.getElementById('orders-paid').className = 'fi-btn ' + (status === 'paid' ? 'fi-btn-primary' : 'fi-btn-gray');
         }
 
-        const summaryMonth = document.getElementById('summary-month');
-        if (!summaryMonth.value) {
+        if (!summaryMonth.value || !ordersMonth.value) {
             const now = new Date();
-            summaryMonth.value = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+            const current = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+            if (!summaryMonth.value) summaryMonth.value = current;
+            if (!ordersMonth.value) ordersMonth.value = current;
         }
 
         async function loadSummary() {
@@ -532,7 +536,10 @@
             const payload = await request('/api/admin/payment-orders/summary?' + params.toString());
             const data = payload.data;
             if (!summaryReady) {
-                summaryStandard.innerHTML = (data.standards || []).map((item) => `<option value="${esc(item.id)}">${esc(item.name)}</option>`).join('') || '<option value="">暂无收费标准</option>';
+                const options = (data.standards || []).map((item) => `<option value="${esc(item.id)}">${esc(item.name)}</option>`).join('') || '<option value="">暂无收费标准</option>';
+                summaryStandard.innerHTML = options;
+                ordersStandard.innerHTML = options;
+                if (data.fee_standard_id) ordersStandard.value = String(data.fee_standard_id);
                 summaryReady = true;
             }
             if (data.fee_standard_id) summaryStandard.value = String(data.fee_standard_id);
@@ -544,7 +551,7 @@
 
         async function load(nextPage) {
             page = nextPage || page;
-            const period = document.getElementById('orders-month').value;
+            const period = ordersMonth.value;
             const params = new URLSearchParams({
                 per_page: '15',
                 page: String(page),
@@ -556,6 +563,7 @@
                 params.set('year', year);
                 params.set('month', String(Number(month)));
             }
+            if (ordersStandard.value) params.set('fee_standard_id', ordersStandard.value);
             const payload = await request('/api/admin/payment-orders?' + params.toString());
             const statusText = { unpaid: '未缴费', paid: '已缴费' };
             table.innerHTML = payload.data.list.map((item) => {
@@ -601,7 +609,8 @@
         });
         document.getElementById('orders-search').addEventListener('click', () => load(1).catch((error) => notify(error.message, true)));
         document.getElementById('summary-search').addEventListener('click', () => loadSummary().catch((error) => notify(error.message, true)));
-        await Promise.all([load(1), loadSummary()]);
+        await loadSummary();
+        await load(1);
     }
 
     async function payments() {

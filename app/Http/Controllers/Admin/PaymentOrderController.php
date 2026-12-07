@@ -35,11 +35,13 @@ class PaymentOrderController extends AdminController
             ])],
             'year' => ['nullable', 'integer', 'min:2000', 'max:2100'],
             'month' => ['nullable', 'integer', 'min:1', 'max:12'],
+            'fee_standard_id' => ['nullable', 'integer', 'min:1'],
         ], [
             'status.in' => '订单状态不正确',
             'type.in' => '类型只能是房屋、车辆或门面房',
             'month.min' => '月份必须在 1 到 12 之间',
             'month.max' => '月份必须在 1 到 12 之间',
+            'fee_standard_id.integer' => '收费标准不正确',
         ]);
 
         if ($validator->fails()) {
@@ -77,6 +79,10 @@ class PaymentOrderController extends AdminController
 
         if ($request->filled('month')) {
             $query->where('month', $request->integer('month'));
+        }
+
+        if ($request->filled('fee_standard_id')) {
+            $query->where('fee_standard_id', $request->integer('fee_standard_id'));
         }
 
         $paginator = $query->paginate($this->perPage($request));
