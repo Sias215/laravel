@@ -81,9 +81,7 @@
         }
 
         .grid td.item,
-        .grid td.num,
-        .grid tr.sum td,
-        .grid tr.sum td.num {
+        .grid td.num {
             text-align: center;
             padding-left: 2px;
             padding-right: 2px;
@@ -96,6 +94,8 @@
         .grid tr.sum td {
             height: 22px;
             font-size: 11px;
+            text-align: left;
+            padding-left: 6px;
         }
 
         .note,
@@ -151,12 +151,12 @@
                 </tr>
             @endforeach
             <tr class="sum">
-                <td colspan="6" align="center">应收合计（大写）：{{ $payableChinese }}</td>
-                <td class="num" align="center">{{ $payable }}</td>
+                <td colspan="6" align="left">应收合计（大写）：{{ $payableChinese }}</td>
+                <td align="left">{{ $payable }}</td>
             </tr>
             <tr class="sum">
-                <td colspan="6" align="center">实收合计（大写）：{{ $receivedChinese }}</td>
-                <td class="num" align="center">{{ $received }}</td>
+                <td colspan="6" align="left">实收合计（大写）：{{ $receivedChinese }}</td>
+                <td align="left">{{ $received }}</td>
             </tr>
         </tbody>
     </table>
