@@ -10,6 +10,7 @@ use App\Services\MonthBillService;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class FeeStandardController extends AdminController
 {
@@ -52,9 +53,12 @@ class FeeStandardController extends AdminController
         return ApiResponse::success($feeStandard);
     }
 
-    public function update(FeeStandardRequest $request, FeeStandard $feeStandard): JsonResponse
+    public function update(FeeStandardRequest $request, FeeStandard $feeStandard, MonthBillService $bills): JsonResponse
     {
-        $feeStandard->update(FeeStandard::normalizeAmounts($request->validated()));
+        DB::transaction(function () use ($request, $feeStandard, $bills): void {
+            $feeStandard->update(FeeStandard::normalizeAmounts($request->validated()));
+            $bills->syncUnpaid($feeStandard);
+        });
 
         return ApiResponse::success($feeStandard->refresh(), '更新成功');
     }

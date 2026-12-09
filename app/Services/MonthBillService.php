@@ -74,6 +74,37 @@ class MonthBillService
         ];
     }
 
+    /**
+     * 收费标准改价后，未缴费账单按新单价重算。已缴费账单保持原金额。
+     */
+    public function syncUnpaid(FeeStandard $standard): int
+    {
+        $updated = 0;
+
+        Bill::query()
+            ->where('fee_standard_id', $standard->id)
+            ->where('status', Bill::STATUS_UNPAID)
+            ->orderBy('id')
+            ->chunkById(200, function ($bills) use ($standard, &$updated): void {
+                if ($standard->charge_method === FeeStandard::CHARGE_AREA) {
+                    $bills->load('subject');
+                }
+
+                foreach ($bills as $bill) {
+                    $amount = $this->unpaidAmount($bill, $standard);
+
+                    if ($amount === null || $this->money((string) $bill->amount) === $amount) {
+                        continue;
+                    }
+
+                    $bill->update(['amount' => $amount]);
+                    $updated++;
+                }
+            });
+
+        return $updated;
+    }
+
     private function assertPriced(FeeStandard $standard): void
     {
         if ($standard->charge_method === FeeStandard::CHARGE_AREA && $standard->unit_price === null) {
@@ -140,6 +171,29 @@ class MonthBillService
             'created_at' => $now,
             'updated_at' => $now,
         ];
+    }
+
+    private function unpaidAmount(Bill $bill, FeeStandard $standard): ?string
+    {
+        if ($standard->charge_method === FeeStandard::CHARGE_AREA) {
+            $area = $bill->area ?? $bill->subject?->getAttribute('area');
+
+            if ($area === null || $standard->unit_price === null) {
+                return null;
+            }
+
+            return $this->multiply((string) $area, (string) $standard->unit_price);
+        }
+
+        if ($standard->charge_method === FeeStandard::CHARGE_FIXED) {
+            if ($standard->fixed_amount === null) {
+                return null;
+            }
+
+            return $this->money((string) $standard->fixed_amount);
+        }
+
+        return null;
     }
 
     private function amount(Model $subject, FeeStandard $standard): string
