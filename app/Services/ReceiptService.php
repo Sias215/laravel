@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\Storage;
 
 class ReceiptService
 {
+    public function __construct(private readonly PeriodCharge $charges) {}
+
     /**
      * 生成收据 PDF，保存到本地 storage，并写回编号和路径。
      */
@@ -163,6 +165,11 @@ class ReceiptService
 
             $usage = $this->usage($group['standard'], $first);
             $unitPrice = $this->unitPrice($group['standard']);
+
+            if ($periodStart !== null && $periodEnd !== null) {
+                $payable = $this->charges->forBills(collect($bills), $periodStart, $periodEnd);
+            }
+
             $lines[] = [
                 'name' => $group['name'],
                 'period' => $start->format('Ymd').'-'.$end->format('Ymd'),

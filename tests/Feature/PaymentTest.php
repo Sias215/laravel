@@ -101,6 +101,24 @@ class PaymentTest extends TestCase
         $january->update(['area' => 80]);
         $february->update(['area' => 80]);
 
+        $this->withToken($this->token)->getJson('/api/admin/payment-orders/quote?'.http_build_query([
+            'bill_ids' => [$january->id, $february->id],
+            'period_start' => '2026-01-01',
+            'period_end' => '2026-02-28',
+        ]))->assertOk()->assertJsonPath('data.amount', '180.50');
+
+        $this->withToken($this->token)->getJson('/api/admin/payment-orders/quote?'.http_build_query([
+            'bill_ids' => [$january->id, $february->id],
+            'period_start' => '2026-01-01',
+            'period_end' => '2026-01-15',
+        ]))->assertOk()->assertJsonPath('data.amount', '48.39');
+
+        $this->withToken($this->token)->getJson('/api/admin/payment-orders/quote?'.http_build_query([
+            'bill_ids' => [$january->id],
+            'period_start' => '2026-01-01',
+            'period_end' => '2026-03-31',
+        ]))->assertOk()->assertJsonPath('data.amount', '300.00');
+
         $response = $this->withToken($this->token)->postJson('/api/admin/payments', [
             'bill_ids' => [$january->id, $february->id],
             'amount' => 180.5,
@@ -129,13 +147,16 @@ class PaymentTest extends TestCase
         $viewData = new \ReflectionMethod(\App\Services\ReceiptService::class, 'viewData');
         $receipt = $viewData->invoke(app(\App\Services\ReceiptService::class), $payment, $receiptNo, resource_path('fonts/NotoSansSC-Regular.ttf'), '2026-03-01', '2026-03-31');
         $this->assertSame('20260301-20260331', $receipt['lines'][0]['period']);
+        $this->assertSame('80.50', $receipt['lines'][0]['payable']);
         $this->assertSame('80.00（㎡）', $receipt['lines'][0]['usage']);
         $this->assertSame('2.00元/㎡/月', $receipt['lines'][0]['unit_price']);
         $this->assertSame('80.00㎡', $receipt['metric']);
+        $covered = $viewData->invoke(app(\App\Services\ReceiptService::class), $payment, $receiptNo, resource_path('fonts/NotoSansSC-Regular.ttf'), '2026-01-01', '2026-02-28');
+        $this->assertSame('180.50', $covered['lines'][0]['payable']);
         $html = view('receipts.payment', $receipt)->render();
         $this->assertStringNotContainsString('减免金额', $html);
         $this->assertStringNotContainsString('支付方式', $html);
-        $this->assertStringContainsString('180.50元', $html);
+        $this->assertStringContainsString('80.50元', $html);
         $this->assertLessThan(mb_strpos($html, '实收合计'), mb_strpos($html, '应收合计'));
 
         $download = $this->withToken($this->token)->get('/api/admin/payments/'.$payment->id.'/receipt');

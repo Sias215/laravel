@@ -56,6 +56,7 @@ Route::middleware(['admin.jwt', 'admin.permission', 'admin.audit'])->group(funct
     Route::get('admin/bills/arrears', [ArrearsController::class, 'index']);
     Route::get('admin/bills/arrears/export', [ArrearsController::class, 'export']);
     Route::get('admin/payment-orders/unpaid', [PaymentOrderController::class, 'unpaid']);
+    Route::get('admin/payment-orders/quote', [PaymentOrderController::class, 'quote']);
     Route::get('admin/payment-orders/summary', [PaymentOrderController::class, 'summary']);
     Route::delete('admin/payment-orders/{bill}', [PaymentOrderController::class, 'destroy'])
         ->missing(fn () => ApiResponse::error('账单不存在', 404));

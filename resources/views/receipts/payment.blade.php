@@ -68,7 +68,7 @@
         .grid th,
         .grid td {
             border: 1px solid #222;
-            padding: 5px 3px;
+            padding: 5px 2px;
             font-size: 10px;
             text-align: center;
             vertical-align: middle;
@@ -77,16 +77,16 @@
         .grid th {
             font-size: 10px;
             line-height: 1.25;
+            text-align: center;
         }
 
-        .grid td.item {
-            text-align: left;
-            padding-left: 4px;
-        }
-
-        .grid td.num {
-            text-align: right;
-            padding-right: 4px;
+        .grid td.item,
+        .grid td.num,
+        .grid tr.sum td,
+        .grid tr.sum td.num {
+            text-align: center;
+            padding-left: 2px;
+            padding-right: 2px;
         }
 
         .grid tr.data td {
@@ -95,14 +95,7 @@
 
         .grid tr.sum td {
             height: 22px;
-            text-align: left;
-            padding-left: 6px;
             font-size: 11px;
-        }
-
-        .grid tr.sum td.num {
-            text-align: right;
-            padding-right: 4px;
         }
 
         .note,
@@ -136,34 +129,34 @@
     <table class="grid">
         <thead>
             <tr>
-                <th style="width: 16%;">收费项目</th>
-                <th style="width: 20%;">收费时段</th>
-                <th style="width: 12%;">计费用量</th>
-                <th style="width: 16%;">单价</th>
-                <th style="width: 14%;">应收金额</th>
-                <th style="width: 10%;">滞纳金</th>
-                <th style="width: 12%;">收款合计</th>
+                <th align="center" style="width: 16%;">收费项目</th>
+                <th align="center" style="width: 20%;">收费时段</th>
+                <th align="center" style="width: 12%;">计费用量</th>
+                <th align="center" style="width: 16%;">单价</th>
+                <th align="center" style="width: 14%;">应收金额</th>
+                <th align="center" style="width: 10%;">滞纳金</th>
+                <th align="center" style="width: 12%;">收款合计</th>
             </tr>
         </thead>
         <tbody>
             @foreach ($lines as $line)
                 <tr class="data">
-                    <td class="item">{{ $line['name'] }}</td>
-                    <td>{{ $line['period'] }}</td>
-                    <td>{{ $line['usage'] }}</td>
-                    <td>{{ $line['unit_price'] }}</td>
-                    <td class="num">{{ $line['payable'] }}元</td>
-                    <td class="num">{{ $line['late_fee'] }}</td>
-                    <td class="num">{{ $line['received'] }}</td>
+                    <td class="item" align="center">{{ $line['name'] }}</td>
+                    <td align="center">{{ $line['period'] }}</td>
+                    <td align="center">{{ $line['usage'] }}</td>
+                    <td align="center">{{ $line['unit_price'] }}</td>
+                    <td class="num" align="center">{{ $line['payable'] }}元</td>
+                    <td class="num" align="center">{{ $line['late_fee'] }}</td>
+                    <td class="num" align="center">{{ $line['received'] }}</td>
                 </tr>
             @endforeach
             <tr class="sum">
-                <td colspan="6">应收合计（大写）：{{ $payableChinese }}</td>
-                <td class="num">{{ $payable }}</td>
+                <td colspan="6" align="center">应收合计（大写）：{{ $payableChinese }}</td>
+                <td class="num" align="center">{{ $payable }}</td>
             </tr>
             <tr class="sum">
-                <td colspan="6">实收合计（大写）：{{ $receivedChinese }}</td>
-                <td class="num">{{ $received }}</td>
+                <td colspan="6" align="center">实收合计（大写）：{{ $receivedChinese }}</td>
+                <td class="num" align="center">{{ $received }}</td>
             </tr>
         </tbody>
     </table>

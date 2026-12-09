@@ -648,6 +648,8 @@
         let receiptName = '';
         let pdfJsPromise = null;
         let periodTouched = false;
+        let quoteSeq = 0;
+        let quotePromise = Promise.resolve();
         const periodStart = document.getElementById('pay-period-start');
         const periodEnd = document.getElementById('pay-period-end');
         const previewDialog = document.getElementById('receipt-preview');
@@ -806,12 +808,37 @@
             resetPeriod();
         }
 
-        function refreshAmount() {
-            const total = [...billsBox.querySelectorAll('input:checked')].reduce((sum, input) => sum + cents(input.dataset.amount), 0);
-            const value = (total / 100).toFixed(2);
-            payable.value = value;
-            amount.value = value;
+        function checkedBillIds() {
+            return [...billsBox.querySelectorAll('input:checked')].map((input) => input.value);
+        }
+
+        function scheduleQuote() {
+            quotePromise = updateQuote();
+        }
+
+        async function updateQuote() {
             syncPeriod();
+            const ids = checkedBillIds();
+            const seq = ++quoteSeq;
+            if (!ids.length || !periodStart.value || !periodEnd.value || periodStart.value > periodEnd.value) {
+                if (seq !== quoteSeq) return;
+                payable.value = ids.length ? payable.value : '0.00';
+                amount.value = ids.length ? amount.value : '0.00';
+                return;
+            }
+            const params = new URLSearchParams({
+                period_start: periodStart.value,
+                period_end: periodEnd.value,
+            });
+            ids.forEach((id) => params.append('bill_ids[]', id));
+            const payload = await request('/api/admin/payment-orders/quote?' + params.toString());
+            if (seq !== quoteSeq) return;
+            payable.value = payload.data.amount;
+            amount.value = payload.data.amount;
+        }
+
+        function refreshAmount() {
+            scheduleQuote();
         }
 
         async function loadBills(id) {
@@ -836,8 +863,14 @@
             return [item.room_code, item.building ? item.building.name : '', item.unit, item.room_number, item.owner_name].filter(Boolean).join(' ');
         }
 
-        periodStart.addEventListener('change', () => { periodTouched = true; });
-        periodEnd.addEventListener('change', () => { periodTouched = true; });
+        periodStart.addEventListener('change', () => {
+            periodTouched = true;
+            scheduleQuote();
+        });
+        periodEnd.addEventListener('change', () => {
+            periodTouched = true;
+            scheduleQuote();
+        });
         typeInput.addEventListener('change', showFilters);
 
         document.getElementById('subject-find').addEventListener('click', async () => {
@@ -904,6 +937,7 @@
                 return;
             }
             try {
+                await quotePromise;
                 const payload = await request('/api/admin/payments', {
                     method: 'POST',
                     body: JSON.stringify({

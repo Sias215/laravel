@@ -10,8 +10,10 @@ use App\Models\Payment;
 use App\Models\Storefront;
 use App\Models\Vehicle;
 use App\Services\PaymentService;
+use App\Services\PeriodCharge;
 use App\Support\ApiResponse;
 use App\Support\ChargeSubject;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -163,6 +165,50 @@ class PaymentOrderController extends AdminController
             'count' => $bills->count(),
             'total_amount' => number_format((float) $total, 2, '.', ''),
             'list' => $bills,
+        ]);
+    }
+
+    /**
+     * 按收费开始、结束日期折算选中账单的应收金额。
+     */
+    public function quote(Request $request, PeriodCharge $charges): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'bill_ids' => ['required', 'array', 'min:1'],
+            'bill_ids.*' => ['integer', 'distinct'],
+            'period_start' => ['required', 'date'],
+            'period_end' => ['required', 'date', 'after_or_equal:period_start'],
+        ], [
+            'bill_ids.required' => '请选择账单',
+            'bill_ids.array' => '账单格式不正确',
+            'bill_ids.min' => '请选择账单',
+            'bill_ids.*.distinct' => '账单不能重复',
+            'period_start.required' => '请选择收费开始日期',
+            'period_start.date' => '收费开始日期不正确',
+            'period_end.required' => '请选择收费结束日期',
+            'period_end.date' => '收费结束日期不正确',
+            'period_end.after_or_equal' => '收费结束不能早于收费开始',
+        ]);
+
+        if ($validator->fails()) {
+            return ApiResponse::error($validator->errors()->first());
+        }
+
+        $ids = array_map('intval', $request->input('bill_ids', []));
+        $bills = Bill::query()->whereIn('id', $ids)->get();
+
+        if ($bills->count() !== count(array_unique($ids))) {
+            return ApiResponse::error('账单不存在');
+        }
+
+        $amount = $charges->forBills(
+            $bills,
+            Carbon::parse((string) $request->input('period_start')),
+            Carbon::parse((string) $request->input('period_end')),
+        );
+
+        return ApiResponse::success([
+            'amount' => $amount,
         ]);
     }
 

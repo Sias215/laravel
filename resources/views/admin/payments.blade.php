@@ -6,7 +6,7 @@
 @section('content')
     <header class="mb-6">
         <h1 class="text-2xl font-bold tracking-tight text-gray-950">缴费</h1>
-        <p class="mt-1 text-sm text-gray-500">先选择房屋、门面房或车位，再勾选未缴费订单。应收金额按收费标准生成，实收金额可改，确认后可预览收据并在这台电脑上打印。</p>
+        <p class="mt-1 text-sm text-gray-500">先选择房屋、门面房或车位，再勾选未缴费订单。应收金额按所选收费时段自动计算，实收金额可改，确认后可预览收据并在这台电脑上打印。</p>
     </header>
     <div class="fi-notice-ok" id="notice" style="display:none"></div>
     <div class="grid items-start gap-6 xl:grid-cols-2">
