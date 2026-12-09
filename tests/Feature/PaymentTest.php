@@ -161,7 +161,13 @@ class PaymentTest extends TestCase
 
         $download = $this->withToken($this->token)->get('/api/admin/payments/'.$payment->id.'/receipt');
         $download->assertOk();
-        $this->assertStringStartsWith('%PDF', $download->streamedContent());
+        $pdf = $download->streamedContent();
+        $this->assertStringStartsWith('%PDF', $pdf);
+        $this->assertSame(1, preg_match_all('/\/Type\s*\/Page(?![a-zA-Z])/', $pdf));
+        $this->assertSame(1, preg_match('/\/MediaBox\s*\[([^\]]+)\]/', $pdf, $mediaBox));
+        $box = preg_split('/\s+/', trim($mediaBox[1]));
+        $this->assertEqualsWithDelta(241 * 72 / 25.4, (float) $box[2], 1);
+        $this->assertEqualsWithDelta(93 * 72 / 25.4, (float) $box[3], 1);
         $this->flushHeaders();
         $this->get('/api/admin/payments/'.$payment->id.'/receipt')->assertUnauthorized();
 

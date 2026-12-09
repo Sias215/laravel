@@ -33,12 +33,11 @@
             <table class="w-full divide-y divide-gray-200 text-start" id="house-table">
                 <thead class="bg-gray-50">
                     <tr>
-                        <th>楼栋</th>
                         <th>管理区</th>
-                        <th>房间代码</th>
+                        <th>楼栋</th>
                         <th>单元</th>
                         <th>房号</th>
-                        <th>楼层</th>
+                        <th>房间代码</th>
                         <th>客户</th>
                         <th>电话</th>
                         <th>面积</th>

@@ -18,7 +18,8 @@
         }
 
         @page {
-            margin: 12mm 10mm 10mm;
+            size: {{ $paperWidthMm }}mm {{ $paperHeightMm }}mm;
+            margin: 4mm;
         }
 
         * {
@@ -29,18 +30,20 @@
         body {
             margin: 0;
             color: #111;
-            font-size: 12px;
+            font-size: 13px;
+            line-height: 1.2;
         }
 
         h1 {
             margin: 0;
             text-align: center;
-            font-size: 22px;
-            letter-spacing: 1px;
+            font-size: 18px;
+            line-height: 1.2;
+            letter-spacing: 0.5px;
         }
 
         .copy {
-            margin: 2px 0 10px;
+            margin: 0 0 2px;
             text-align: center;
             font-size: 14px;
         }
@@ -52,8 +55,8 @@
 
         .meta td {
             width: 33.33%;
-            padding: 3px 0 4px;
-            font-size: 12px;
+            padding: 1px 0;
+            font-size: 13px;
             vertical-align: bottom;
         }
 
@@ -68,15 +71,14 @@
         .grid th,
         .grid td {
             border: 1px solid #222;
-            padding: 5px 2px;
-            font-size: 10px;
+            padding: 2px 1px;
+            font-size: 12px;
+            line-height: 1.2;
             text-align: center;
             vertical-align: middle;
         }
 
         .grid th {
-            font-size: 10px;
-            line-height: 1.25;
             text-align: center;
         }
 
@@ -88,24 +90,20 @@
         }
 
         .grid tr.data td {
-            height: 28px;
+            height: 22px;
         }
 
         .grid tr.sum td {
-            height: 22px;
-            font-size: 11px;
+            height: 20px;
+            font-size: 12px;
             text-align: left;
-            padding-left: 6px;
+            padding-left: 4px;
         }
 
         .note,
         .cashier {
-            margin: 8px 0 0;
-            font-size: 12px;
-        }
-
-        .cashier {
-            margin-top: 6px;
+            margin: 2px 0 0;
+            font-size: 13px;
         }
     </style>
 </head>

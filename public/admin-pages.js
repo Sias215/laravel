@@ -246,12 +246,11 @@
             const payload = await request('/api/admin/houses?' + params.toString());
             table.innerHTML = payload.data.list.map((item) => `
                 <tr>
-                    <td>${esc(item.building ? item.building.name : '')}</td>
                     <td>${textOrDash(item.community_code)}</td>
-                    <td>${textOrDash(item.room_code)}</td>
+                    <td>${esc(item.building ? item.building.name : '')}</td>
                     <td>${esc(item.unit)}</td>
                     <td>${esc(item.room_number)}</td>
-                    <td>${esc(item.floor)}</td>
+                    <td>${textOrDash(item.room_code)}</td>
                     <td>${textOrDash(item.owner_name)}</td>
                     <td>${textOrDash(item.owner_phone)}</td>
                     <td>${esc(item.area)}</td>
@@ -263,7 +262,7 @@
                     <td>${statusText(item.status)}</td>
                     <td>${actions('data-edit-house', item.id, 'data-delete-house', item.id, 'houses')}</td>
                 </tr>
-            `).join('') || emptyRow(16, '还没有房屋');
+            `).join('') || emptyRow(15, '还没有房屋');
             table.querySelectorAll('[data-edit-house]').forEach((button) => {
                 button.addEventListener('click', () => {
                     const item = payload.data.list.find((row) => String(row.id) === button.dataset.editHouse);

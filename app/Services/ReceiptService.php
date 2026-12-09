@@ -14,6 +14,11 @@ use Illuminate\Support\Facades\Storage;
 
 class ReceiptService
 {
+    /** 三等分连续纸，一截 241mm × 93mm。 */
+    public const PAPER_WIDTH_MM = 241.0;
+
+    public const PAPER_HEIGHT_MM = 93.0;
+
     public function __construct(private readonly PeriodCharge $charges) {}
 
     /**
@@ -36,7 +41,7 @@ class ReceiptService
         $receiptNo = $this->receiptNo($payment);
         $relativePath = 'receipts/'.$payment->paid_at->format('Y/m').'/'.$receiptNo.'.pdf';
         $pdf = Pdf::loadView('receipts.payment', $this->viewData($payment, $receiptNo, $fontPath, $periodStart, $periodEnd))
-            ->setPaper('a4', 'landscape')
+            ->setPaper([0, 0, $this->paperPoints(self::PAPER_WIDTH_MM), $this->paperPoints(self::PAPER_HEIGHT_MM)])
             ->setOption('isRemoteEnabled', false)
             ->setOption('defaultFont', 'receipt')
             ->setOption('enable_font_subsetting', true)
@@ -103,6 +108,8 @@ class ReceiptService
 
         return [
             'fontPath' => str_replace('\\', '/', $fontPath),
+            'paperWidthMm' => self::PAPER_WIDTH_MM,
+            'paperHeightMm' => self::PAPER_HEIGHT_MM,
             'title' => config('property.community_name').$kind.'电子收款凭证',
             'receiptNo' => $receiptNo,
             'codeLabel' => $header['code_label'],
@@ -315,6 +322,11 @@ class ReceiptService
         }
 
         return $text;
+    }
+
+    private function paperPoints(float $millimeters): float
+    {
+        return $millimeters * 72 / 25.4;
     }
 
     private function methodLabel(string $method): string
