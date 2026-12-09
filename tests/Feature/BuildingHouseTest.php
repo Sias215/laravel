@@ -130,6 +130,15 @@ class BuildingHouseTest extends TestCase
             ->assertJsonPath('data.pagination.total', 1)
             ->assertJsonPath('data.list.0.id', $other['id']);
 
+        $this->withToken($this->token)->getJson('/api/admin/houses?building_id='.$second['id'].'&unit=2单元')
+            ->assertOk()
+            ->assertJsonPath('data.pagination.total', 1)
+            ->assertJsonPath('data.list.0.id', $other['id']);
+
+        $this->withToken($this->token)->getJson('/api/admin/houses/units?building_id='.$first['id'])
+            ->assertOk()
+            ->assertJsonPath('data.0', '1单元');
+
         $this->withToken($this->token)->putJson('/api/admin/houses/'.$occupied['id'], [
             'building_id' => $first['id'],
             'community_code' => 'xh',
@@ -145,16 +154,25 @@ class BuildingHouseTest extends TestCase
             'electric_meter' => 43,
             'water_meter' => 73.5,
             'house_type' => '三室一厅',
+            'storage_room_no' => 'C-09',
+            'parking_space_no' => 'P-09',
             'status' => 1,
         ])->assertOk()
             ->assertJsonPath('data.room_number', '901')
             ->assertJsonPath('data.community_code', 'xh')
             ->assertJsonPath('data.room_code', '1-1-901')
+            ->assertJsonPath('data.storage_room_no', 'C-09')
+            ->assertJsonPath('data.parking_space_no', 'P-09')
             ->assertJsonPath('data.owner_name', '张三,李四')
             ->assertJsonPath('data.id_card', '110101199001011234')
             ->assertJsonPath('data.move_in_date', '2015-02-09')
             ->assertJsonPath('data.electric_meter', '43.00')
             ->assertJsonPath('data.water_meter', '73.50');
+
+        $this->withToken($this->token)->getJson('/api/admin/houses?room_code=1-1-901')
+            ->assertOk()
+            ->assertJsonPath('data.pagination.total', 1)
+            ->assertJsonPath('data.list.0.id', $occupied['id']);
 
         $this->withToken($this->token)->putJson('/api/admin/buildings/'.$first['id'], [
             'name' => '1号楼',
@@ -181,10 +199,10 @@ class BuildingHouseTest extends TestCase
     public function test_house_import_creates_and_updates_from_template(): void
     {
         $first = $this->spreadsheet([
-            ['管理区', '楼宇代码', '单元', '房间代码', '房号', '单元', '楼层', '客户名称', '建筑面积', '联系方式', '身份证', '入伙日期', '电表底数', '水表底数'],
-            ['项目区域划分', '管理区代码+楼栋号', '比如一单元', '楼宇代码+单元+房间号', '房间号', '几单元', '', '如有多个用英文,隔开', '', '如果有则填写', '如果有则填写', '', '最近一次抄表', '最近一次抄表'],
-            ['xh', 'xh-1', '1', '1-1-101', '101', '1', 8, '杨启华,李四', 140.22, '15588236763,13563213211', '110101199001011234', 42044, 43, 73],
-            ['xh', 'xh-1', '1', '1-1-102', '', '1', 1, '无人', 10, '', '', '', '', ''],
+            ['管理区', '楼宇代码', '单元', '房间代码', '房号', '单元', '楼层', '客户名称', '建筑面积', '联系方式', '身份证', '入伙日期', '电表底数', '水表底数', '储藏室号', '车位号'],
+            ['项目区域划分', '管理区代码+楼栋号', '比如一单元', '楼宇代码+单元+房间号', '房间号', '几单元', '', '如有多个用英文,隔开', '', '如果有则填写', '如果有则填写', '', '最近一次抄表', '最近一次抄表', '', ''],
+            ['xh', 'xh-1', '1', '1-1-101', '101', '1', 8, '杨启华,李四', 140.22, '15588236763,13563213211', '110101199001011234', 42044, 43, 73, 'C-101', 'P-08'],
+            ['xh', 'xh-1', '1', '1-1-102', '', '1', 1, '无人', 10, '', '', '', '', '', '', ''],
         ], true);
 
         $this->withToken($this->token)->post('/api/admin/houses/import', [
@@ -209,12 +227,14 @@ class BuildingHouseTest extends TestCase
         $this->assertSame('2015-02-09', $house->move_in_date->toDateString());
         $this->assertSame('43.00', $house->electric_meter);
         $this->assertSame('73.00', $house->water_meter);
+        $this->assertSame('C-101', $house->storage_room_no);
+        $this->assertSame('P-08', $house->parking_space_no);
         $this->assertSame('xh-1', $house->building->code);
         $this->assertSame(8, $house->building->total_floors);
 
         $second = $this->spreadsheet([
-            ['管理区', '楼宇代码', '单元', '房间代码', '房号', '单元', '楼层', '客户名称', '建筑面积', '联系方式', '身份证', '入伙日期', '电表底数', '水表底数'],
-            ['xh', 'xh-1', '1', '1-1-101', '101', '1', 9, '王五', 141, '13900000000', '', '2016-03-01', '', 12],
+            ['管理区', '楼宇代码', '单元', '房间代码', '房号', '单元', '楼层', '客户名称', '建筑面积', '联系方式', '身份证', '入伙日期', '电表底数', '水表底数', '储藏室号', '车位号'],
+            ['xh', 'xh-1', '1', '1-1-101', '101', '1', 9, '王五', 141, '13900000000', '', '2016-03-01', '', 12, 'C-201', ''],
         ], false);
 
         $this->withToken($this->token)->post('/api/admin/houses/import', [
@@ -230,6 +250,8 @@ class BuildingHouseTest extends TestCase
         $this->assertNull($house->electric_meter);
         $this->assertSame('2016-03-01', $house->move_in_date->toDateString());
         $this->assertSame('', $house->house_type);
+        $this->assertSame('C-201', $house->storage_room_no);
+        $this->assertNull($house->parking_space_no);
         $this->assertSame(9, $house->building->refresh()->total_floors);
 
         $this->withToken($this->token)->get('/api/admin/houses/import-template')

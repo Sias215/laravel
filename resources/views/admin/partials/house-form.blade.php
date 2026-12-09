@@ -18,6 +18,8 @@
     <label class="fi-label">电表底数<input class="fi-input" name="electric_meter" type="number" min="0" step="0.01"></label>
     <label class="fi-label">水表底数<input class="fi-input" name="water_meter" type="number" min="0" step="0.01"></label>
     <label class="fi-label">户型<input class="fi-input" name="house_type" maxlength="30" placeholder="两室一厅"></label>
+    <label class="fi-label">储藏室号<input class="fi-input" name="storage_room_no" maxlength="50"></label>
+    <label class="fi-label">车位号<input class="fi-input" name="parking_space_no" maxlength="50"></label>
     <label class="fi-label">状态
         <select class="fi-input" name="status"><option value="1">启用</option><option value="0">停用</option></select>
     </label>

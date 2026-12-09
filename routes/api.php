@@ -39,6 +39,7 @@ Route::middleware(['admin.jwt', 'admin.permission', 'admin.audit'])->group(funct
     Route::get('admin/operation-logs', [OperationLogController::class, 'index']);
 
     Route::apiResource('admin/buildings', BuildingController::class);
+    Route::get('admin/houses/units', [HouseController::class, 'units']);
     Route::get('admin/houses/import-template', [HouseController::class, 'template']);
     Route::post('admin/houses/import', [HouseController::class, 'import']);
     Route::apiResource('admin/houses', HouseController::class);

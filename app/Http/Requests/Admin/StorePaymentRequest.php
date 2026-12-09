@@ -27,6 +27,8 @@ class StorePaymentRequest extends FormRequest
             'amount' => ['required', 'numeric', 'min:0.01', 'max:99999999.99'],
             'payment_method' => ['required', 'string', Rule::in(array_keys(Payment::methods()))],
             'remark' => ['nullable', 'string', 'max:255'],
+            'period_start' => ['nullable', 'date', 'required_with:period_end'],
+            'period_end' => ['nullable', 'date', 'required_with:period_start', 'after_or_equal:period_start'],
         ];
     }
 
@@ -47,6 +49,11 @@ class StorePaymentRequest extends FormRequest
             'payment_method.required' => '请选择支付方式',
             'payment_method.in' => '支付方式不正确',
             'remark.max' => '备注不能超过 255 个字符',
+            'period_start.date' => '收费开始日期不正确',
+            'period_start.required_with' => '请选择收费开始日期',
+            'period_end.date' => '收费结束日期不正确',
+            'period_end.required_with' => '请选择收费结束日期',
+            'period_end.after_or_equal' => '收费结束不能早于收费开始',
         ];
     }
 

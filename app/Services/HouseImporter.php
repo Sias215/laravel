@@ -122,6 +122,10 @@ class HouseImporter
             'electric_meter' => '电表底数',
             'water_meter' => '水表底数',
         ];
+        $optional = [
+            'storage_room_no' => '储藏室号',
+            'parking_space_no' => '车位号',
+        ];
         $columns = ['units' => []];
 
         foreach ($header as $index => $value) {
@@ -134,6 +138,10 @@ class HouseImporter
             }
 
             $key = array_search($name, $labels, true);
+
+            if ($key === false) {
+                $key = array_search($name, $optional, true);
+            }
 
             if ($key !== false) {
                 $columns[$key] = $index;
@@ -213,6 +221,14 @@ class HouseImporter
             'electric_meter' => $this->meter($this->raw($line, $columns['electric_meter']), '电表底数'),
             'water_meter' => $this->meter($this->raw($line, $columns['water_meter']), '水表底数'),
         ];
+
+        if (array_key_exists('storage_room_no', $columns)) {
+            $attributes['storage_room_no'] = $this->limited($this->text($line, $columns['storage_room_no']), 50, '储藏室号');
+        }
+
+        if (array_key_exists('parking_space_no', $columns)) {
+            $attributes['parking_space_no'] = $this->limited($this->text($line, $columns['parking_space_no']), 50, '车位号');
+        }
 
         $house = House::query()
             ->where('building_id', $building->id)

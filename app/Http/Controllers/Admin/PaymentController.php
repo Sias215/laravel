@@ -28,6 +28,8 @@ class PaymentController extends AdminController
                 (string) $request->validated('payment_method'),
                 $request->validated('remark'),
                 $admin instanceof Admin ? $admin : null,
+                $request->validated('period_start'),
+                $request->validated('period_end'),
             );
         } catch (PaymentException $exception) {
             return ApiResponse::error($exception->getMessage());

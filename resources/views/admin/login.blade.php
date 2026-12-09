@@ -25,9 +25,6 @@
                 </label>
                 <button class="fi-btn fi-btn-primary w-full" type="submit" id="submit-button">登录</button>
             </div>
-            @if (app()->environment('local'))
-                <p class="mt-4 text-center text-xs text-gray-500">本地默认账号 admin，密码 12345678!</p>
-            @endif
         </form>
     </main>
 @endsection

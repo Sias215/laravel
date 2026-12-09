@@ -21,6 +21,9 @@
             <h2>房屋</h2>
             <div class="flex flex-wrap gap-3">
                 <select class="fi-input" id="house-building-filter" data-building-options data-placeholder="全部楼栋"></select>
+                <select class="fi-input" id="house-unit-filter">
+                    <option value="">全部单元</option>
+                </select>
                 <input class="fi-input w-full sm:w-28" id="house-room-filter" placeholder="房号">
                 <input class="fi-input w-full sm:w-32" id="house-owner-filter" placeholder="业主姓名">
                 <button class="fi-btn fi-btn-gray" type="button" id="house-search">查询</button>
@@ -39,11 +42,11 @@
                         <th>客户</th>
                         <th>电话</th>
                         <th>面积</th>
-                        <th>身份证</th>
+                        <th>储藏室号</th>
+                        <th>车位号</th>
                         <th>入伙日期</th>
                         <th>电表底数</th>
                         <th>水表底数</th>
-                        <th>户型</th>
                         <th>状态</th>
                         <th></th>
                     </tr>

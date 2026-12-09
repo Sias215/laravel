@@ -11,6 +11,7 @@ use App\Models\Payment;
 use App\Services\JwtService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -97,11 +98,16 @@ class PaymentTest extends TestCase
             'payment_method' => 'cash',
         ])->assertStatus(422)->assertJsonPath('message', '请选择同一房屋的账单');
 
+        $january->update(['area' => 80]);
+        $february->update(['area' => 80]);
+
         $response = $this->withToken($this->token)->postJson('/api/admin/payments', [
             'bill_ids' => [$january->id, $february->id],
             'amount' => 180.5,
             'payment_method' => 'wechat',
             'remark' => '前台收取',
+            'period_start' => '2026-03-01',
+            'period_end' => '2026-03-31',
         ]);
 
         $response->assertCreated()
@@ -118,6 +124,19 @@ class PaymentTest extends TestCase
 
         $payment = Payment::query()->findOrFail($response->json('data.id'));
         Storage::disk('local')->assertExists($payment->receipt_path);
+        $payment->load(['admin', 'bills.feeStandard']);
+        $payment->loadMorph('subject', [House::class => ['building']]);
+        $viewData = new \ReflectionMethod(\App\Services\ReceiptService::class, 'viewData');
+        $receipt = $viewData->invoke(app(\App\Services\ReceiptService::class), $payment, $receiptNo, resource_path('fonts/NotoSansSC-Regular.ttf'), '2026-03-01', '2026-03-31');
+        $this->assertSame('20260301-20260331', $receipt['lines'][0]['period']);
+        $this->assertSame('80.00（㎡）', $receipt['lines'][0]['usage']);
+        $this->assertSame('2.00元/㎡/月', $receipt['lines'][0]['unit_price']);
+        $this->assertSame('80.00㎡', $receipt['metric']);
+        $html = view('receipts.payment', $receipt)->render();
+        $this->assertStringNotContainsString('减免金额', $html);
+        $this->assertStringNotContainsString('支付方式', $html);
+        $this->assertStringContainsString('180.50元', $html);
+        $this->assertLessThan(mb_strpos($html, '实收合计'), mb_strpos($html, '应收合计'));
 
         $download = $this->withToken($this->token)->get('/api/admin/payments/'.$payment->id.'/receipt');
         $download->assertOk();
@@ -256,6 +275,18 @@ class PaymentTest extends TestCase
             ->deleteJson('/api/admin/payment-orders/'.$propertyBill->id)
             ->assertStatus(422)
             ->assertJsonPath('message', '只能删除已缴费订单');
+
+        $voidedId = Payment::query()->where('payment_method', 'cs_wechat')->value('id');
+        DB::table('bill_payment')->insert([
+            'payment_id' => $voidedId,
+            'bill_id' => $propertyBill->id,
+            'amount' => 80,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        Schema::table('bill_payment', function (Blueprint $table) {
+            $table->unique('bill_id');
+        });
 
         $this->withToken($this->token)->postJson('/api/admin/payments', [
             'bill_ids' => [$propertyBill->id],

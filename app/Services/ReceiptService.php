@@ -17,7 +17,7 @@ class ReceiptService
     /**
      * 生成收据 PDF，保存到本地 storage，并写回编号和路径。
      */
-    public function store(Payment $payment): Payment
+    public function store(Payment $payment, ?string $periodStart = null, ?string $periodEnd = null): Payment
     {
         $fontPath = resource_path('fonts/NotoSansSC-Regular.ttf');
 
@@ -33,7 +33,7 @@ class ReceiptService
 
         $receiptNo = $this->receiptNo($payment);
         $relativePath = 'receipts/'.$payment->paid_at->format('Y/m').'/'.$receiptNo.'.pdf';
-        $pdf = Pdf::loadView('receipts.payment', $this->viewData($payment, $receiptNo, $fontPath))
+        $pdf = Pdf::loadView('receipts.payment', $this->viewData($payment, $receiptNo, $fontPath, $periodStart, $periodEnd))
             ->setPaper('a4', 'landscape')
             ->setOption('isRemoteEnabled', false)
             ->setOption('defaultFont', 'receipt')
@@ -85,11 +85,11 @@ class ReceiptService
     /**
      * @return array<string, mixed>
      */
-    private function viewData(Payment $payment, string $receiptNo, string $fontPath): array
+    private function viewData(Payment $payment, string $receiptNo, string $fontPath, ?string $periodStart = null, ?string $periodEnd = null): array
     {
         $header = ChargeSubject::describe((string) $payment->subject_type, $payment->subject);
         $method = $this->methodLabel($payment->payment_method);
-        $lines = $this->lines($payment, $method);
+        $lines = $this->lines($payment, $this->periodDate($periodStart), $this->periodDate($periodEnd));
         $payable = '0.00';
 
         foreach ($lines as $line) {
@@ -126,7 +126,7 @@ class ReceiptService
      *
      * @return list<array<string, string>>
      */
-    private function lines(Payment $payment, string $method): array
+    private function lines(Payment $payment, ?Carbon $periodStart, ?Carbon $periodEnd): array
     {
         $groups = [];
 
@@ -151,8 +151,8 @@ class ReceiptService
             $bills = $group['bills'];
             $first = $bills[0];
             $last = $bills[array_key_last($bills)];
-            $start = Carbon::create($first->year, $first->month, 1);
-            $end = Carbon::create($last->year, $last->month, 1)->endOfMonth();
+            $start = $periodStart ?? Carbon::create($first->year, $first->month, 1);
+            $end = $periodEnd ?? Carbon::create($last->year, $last->month, 1)->endOfMonth();
             $payable = '0.00';
             $received = '0.00';
 
@@ -161,14 +161,14 @@ class ReceiptService
                 $received = $this->add($received, $this->money((string) ($bill->pivot->amount ?? $bill->amount)));
             }
 
+            $usage = $this->usage($group['standard'], $first);
+            $unitPrice = $this->unitPrice($group['standard']);
             $lines[] = [
                 'name' => $group['name'],
                 'period' => $start->format('Ymd').'-'.$end->format('Ymd'),
-                'usage' => $this->usage($group['standard'], $first),
-                'unit_price' => $this->unitPrice($group['standard']),
+                'usage' => $usage === '' ? '' : $usage.'（㎡）',
+                'unit_price' => $unitPrice === '' ? '' : $unitPrice.'元/㎡/月',
                 'payable' => $payable,
-                'discount' => '0.00',
-                'method' => $method,
                 'late_fee' => '0.00',
                 'received' => $this->grouped($received),
             ];
@@ -313,5 +313,14 @@ class ReceiptService
     private function methodLabel(string $method): string
     {
         return Payment::methods()[$method] ?? '其他';
+    }
+
+    private function periodDate(?string $value): ?Carbon
+    {
+        if ($value === null || trim($value) === '') {
+            return null;
+        }
+
+        return Carbon::parse($value)->startOfDay();
     }
 }

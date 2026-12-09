@@ -137,14 +137,12 @@
         <thead>
             <tr>
                 <th style="width: 16%;">收费项目</th>
-                <th style="width: 18%;">收费时段</th>
-                <th style="width: 10%;">计费用量</th>
-                <th style="width: 8%;">单价</th>
-                <th style="width: 12%;">应收金额</th>
-                <th style="width: 10%;">减免金额</th>
-                <th style="width: 10%;">支付方式</th>
-                <th style="width: 8%;">滞纳金</th>
-                <th style="width: 8%;">收款合计</th>
+                <th style="width: 20%;">收费时段</th>
+                <th style="width: 12%;">计费用量</th>
+                <th style="width: 16%;">单价</th>
+                <th style="width: 14%;">应收金额</th>
+                <th style="width: 10%;">滞纳金</th>
+                <th style="width: 12%;">收款合计</th>
             </tr>
         </thead>
         <tbody>
@@ -154,20 +152,18 @@
                     <td>{{ $line['period'] }}</td>
                     <td>{{ $line['usage'] }}</td>
                     <td>{{ $line['unit_price'] }}</td>
-                    <td class="num">{{ $line['payable'] }}</td>
-                    <td class="num">{{ $line['discount'] }}</td>
-                    <td>{{ $line['method'] }}</td>
+                    <td class="num">{{ $line['payable'] }}元</td>
                     <td class="num">{{ $line['late_fee'] }}</td>
                     <td class="num">{{ $line['received'] }}</td>
                 </tr>
             @endforeach
             <tr class="sum">
-                <td colspan="8">实收合计（大写）：{{ $receivedChinese }}</td>
-                <td class="num">{{ $received }}</td>
+                <td colspan="6">应收合计（大写）：{{ $payableChinese }}</td>
+                <td class="num">{{ $payable }}</td>
             </tr>
             <tr class="sum">
-                <td colspan="8">应收合计（大写）：{{ $payableChinese }}</td>
-                <td class="num">{{ $payable }}</td>
+                <td colspan="6">实收合计（大写）：{{ $receivedChinese }}</td>
+                <td class="num">{{ $received }}</td>
             </tr>
         </tbody>
     </table>

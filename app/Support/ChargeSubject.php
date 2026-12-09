@@ -55,7 +55,7 @@ class ChargeSubject
                 'code_label' => '房间代码',
                 'code' => self::houseCode($subject),
                 'metric_label' => '房间面积',
-                'metric' => self::money((string) $subject->area),
+                'metric' => self::area($subject->area),
                 'name_label' => '客户名称',
                 'name' => (string) ($subject->owner_name ?: ''),
             ];
@@ -66,7 +66,7 @@ class ChargeSubject
                 'code_label' => '门牌号',
                 'code' => (string) $subject->door_no,
                 'metric_label' => '房屋面积',
-                'metric' => $subject->area === null ? '' : self::money((string) $subject->area),
+                'metric' => self::area($subject->area),
                 'name_label' => '店铺名称',
                 'name' => (string) ($subject->shop_name ?: $subject->contact_name ?: ''),
             ];
@@ -126,5 +126,14 @@ class ChargeSubject
     private static function money(string $amount): string
     {
         return number_format((float) $amount, 2, '.', '');
+    }
+
+    private static function area(mixed $area): string
+    {
+        if ($area === null || $area === '') {
+            return '';
+        }
+
+        return self::money((string) $area).'㎡';
     }
 }

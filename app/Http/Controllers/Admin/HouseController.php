@@ -30,9 +30,18 @@ class HouseController extends AdminController
             });
         }
 
+        if ($request->filled('unit')) {
+            $query->where('unit', trim((string) $request->input('unit')));
+        }
+
         if ($request->filled('room_number')) {
             $roomNumber = trim((string) $request->input('room_number'));
             $query->where('room_number', 'like', '%'.$this->escapeLike($roomNumber).'%');
+        }
+
+        if ($request->filled('room_code')) {
+            $roomCode = trim((string) $request->input('room_code'));
+            $query->where('room_code', 'like', '%'.$this->escapeLike($roomCode).'%');
         }
 
         if ($request->filled('owner_name')) {
@@ -44,6 +53,19 @@ class HouseController extends AdminController
 
         return response()->json([
             'data' => $this->pageData($paginator),
+        ]);
+    }
+
+    public function units(Request $request): JsonResponse
+    {
+        $query = House::query()->select('unit')->distinct()->orderBy('unit');
+
+        if ($request->filled('building_id')) {
+            $query->where('building_id', (int) $request->input('building_id'));
+        }
+
+        return response()->json([
+            'data' => $query->pluck('unit')->values(),
         ]);
     }
 
@@ -175,6 +197,8 @@ class HouseController extends AdminController
             'electric_meter' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
             'water_meter' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
             'house_type' => ['nullable', 'string', 'max:30'],
+            'storage_room_no' => ['nullable', 'string', 'max:50'],
+            'parking_space_no' => ['nullable', 'string', 'max:50'],
             'status' => ['sometimes', 'integer', Rule::in([0, 1])],
         ];
     }
@@ -199,6 +223,8 @@ class HouseController extends AdminController
             'area.numeric' => '建筑面积必须是数字',
             'area.min' => '建筑面积不能小于 0',
             'house_type.max' => '户型不能超过 30 个字符',
+            'storage_room_no.max' => '储藏室号不能超过 50 个字符',
+            'parking_space_no.max' => '车位号不能超过 50 个字符',
             'community_code.max' => '管理区不能超过 20 个字符',
             'room_code.max' => '房间代码不能超过 30 个字符',
             'owner_name.max' => '客户名称不能超过 255 个字符',
@@ -234,6 +260,8 @@ class HouseController extends AdminController
             'electric_meter' => $input['electric_meter'] ?? null,
             'water_meter' => $input['water_meter'] ?? null,
             'house_type' => $this->nullableString($input['house_type'] ?? null) ?? '',
+            'storage_room_no' => $this->nullableString($input['storage_room_no'] ?? null),
+            'parking_space_no' => $this->nullableString($input['parking_space_no'] ?? null),
             'status' => array_key_exists('status', $input) ? (int) $input['status'] : 1,
         ];
     }
@@ -251,6 +279,8 @@ class HouseController extends AdminController
             'move_in_date',
             'electric_meter',
             'water_meter',
+            'storage_room_no',
+            'parking_space_no',
         ] as $key) {
             if ($request->input($key) === '') {
                 $merged[$key] = null;

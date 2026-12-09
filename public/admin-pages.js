@@ -192,7 +192,7 @@
         ['area', 'electric_meter', 'water_meter'].forEach((key) => {
             body[key] = body[key] === '' ? null : Number(body[key]);
         });
-        ['community_code', 'room_code', 'owner_name', 'owner_phone', 'id_card', 'move_in_date', 'house_type'].forEach((key) => {
+        ['community_code', 'room_code', 'owner_name', 'owner_phone', 'id_card', 'move_in_date', 'house_type', 'storage_room_no', 'parking_space_no'].forEach((key) => {
             if (body[key] === '') body[key] = null;
         });
         const id = body.id || '';
@@ -222,12 +222,24 @@
         bindModal(dialog);
         await fillBuildingOptions();
 
+        async function loadUnits() {
+            const buildingId = document.getElementById('house-building-filter').value;
+            const select = document.getElementById('house-unit-filter');
+            const current = select.value;
+            const params = new URLSearchParams();
+            if (buildingId) params.set('building_id', buildingId);
+            const payload = await request('/api/admin/houses/units?' + params.toString());
+            select.innerHTML = '<option value="">全部单元</option>' + (payload.data || []).map((unit) => `<option value="${esc(unit)}">${esc(unit)}</option>`).join('');
+            select.value = [...select.options].some((option) => option.value === current) ? current : '';
+        }
+
         async function load(nextPage) {
             page = nextPage || page;
             const params = new URLSearchParams({
                 per_page: '15',
                 page: String(page),
                 building_id: document.getElementById('house-building-filter').value,
+                unit: document.getElementById('house-unit-filter').value,
                 room_number: document.getElementById('house-room-filter').value.trim(),
                 owner_name: document.getElementById('house-owner-filter').value.trim(),
             });
@@ -243,11 +255,11 @@
                     <td>${textOrDash(item.owner_name)}</td>
                     <td>${textOrDash(item.owner_phone)}</td>
                     <td>${esc(item.area)}</td>
-                    <td>${textOrDash(item.id_card)}</td>
+                    <td>${textOrDash(item.storage_room_no)}</td>
+                    <td>${textOrDash(item.parking_space_no)}</td>
                     <td>${textOrDash(item.move_in_date)}</td>
                     <td>${textOrDash(item.electric_meter)}</td>
                     <td>${textOrDash(item.water_meter)}</td>
-                    <td>${textOrDash(item.house_type)}</td>
                     <td>${statusText(item.status)}</td>
                     <td>${actions('data-edit-house', item.id, 'data-delete-house', item.id, 'houses')}</td>
                 </tr>
@@ -269,7 +281,9 @@
                     form.move_in_date.value = item.move_in_date || '';
                     form.electric_meter.value = item.electric_meter ?? '';
                     form.water_meter.value = item.water_meter ?? '';
-                    form.house_type.value = item.house_type;
+                    form.house_type.value = item.house_type || '';
+                    form.storage_room_no.value = item.storage_room_no || '';
+                    form.parking_space_no.value = item.parking_space_no || '';
                     form.status.value = item.status;
                     dialog.showModal();
                 });
@@ -301,6 +315,9 @@
             }
         });
 
+        document.getElementById('house-building-filter').addEventListener('change', () => {
+            loadUnits().catch((error) => notify(error.message, true));
+        });
         document.getElementById('house-search').addEventListener('click', () => load(1));
         document.getElementById('house-template').addEventListener('click', async () => {
             try {
@@ -336,11 +353,13 @@
                 const details = (data.errors || []).slice(0, 3).map((item) => `第 ${item.row} 行${item.message}`).join('；');
                 notify(details ? summary + '。' + details : summary, (data.failed || 0) > 0 && !(data.created || data.updated));
                 await fillBuildingOptions();
+                await loadUnits();
                 await load(1);
             } catch (error) {
                 notify(error.message, true);
             }
         });
+        await loadUnits();
         await load(1);
     }
 
@@ -628,6 +647,9 @@
         let receiptUrl = '';
         let receiptName = '';
         let pdfJsPromise = null;
+        let periodTouched = false;
+        const periodStart = document.getElementById('pay-period-start');
+        const periodEnd = document.getElementById('pay-period-end');
         const previewDialog = document.getElementById('receipt-preview');
         const previewStatus = document.getElementById('receipt-preview-status');
         const previewPages = document.getElementById('receipt-preview-pages');
@@ -746,6 +768,32 @@
             return typeInput.value;
         }
 
+        function pad(value) {
+            return String(value).padStart(2, '0');
+        }
+
+        function resetPeriod() {
+            periodTouched = false;
+            periodStart.value = periodStart.dataset.default || '';
+            periodEnd.value = periodEnd.dataset.default || '';
+        }
+
+        function syncPeriod() {
+            if (periodTouched) return;
+            const checked = [...billsBox.querySelectorAll('input:checked')];
+            const points = checked.map((input) => ({
+                year: Number(input.dataset.year),
+                month: Number(input.dataset.month),
+            })).filter((item) => item.year && item.month);
+            if (!points.length) return;
+            points.sort((left, right) => left.year - right.year || left.month - right.month);
+            const first = points[0];
+            const last = points[points.length - 1];
+            const endDay = new Date(last.year, last.month, 0).getDate();
+            periodStart.value = `${first.year}-${pad(first.month)}-01`;
+            periodEnd.value = `${last.year}-${pad(last.month)}-${pad(endDay)}`;
+        }
+
         function showFilters() {
             Object.entries(filters).forEach(([key, element]) => {
                 element.hidden = key !== currentType();
@@ -755,6 +803,7 @@
             subjectId = null;
             payable.value = '';
             amount.value = '';
+            resetPeriod();
         }
 
         function refreshAmount() {
@@ -762,16 +811,18 @@
             const value = (total / 100).toFixed(2);
             payable.value = value;
             amount.value = value;
+            syncPeriod();
         }
 
         async function loadBills(id) {
             subjectId = id;
+            periodTouched = false;
             const payload = await request('/api/admin/payment-orders/unpaid?type=' + encodeURIComponent(currentType()) + '&subject_id=' + id);
             const rows = payload.data.list || [];
             const empty = { house: '这套房屋没有未缴费订单', storefront: '这间门面房没有未缴费订单', vehicle: '这个车位没有未缴费订单' };
             billsBox.innerHTML = rows.map((item) => `
                 <label class="fi-check">
-                    <input type="checkbox" class="bill-check" value="${item.id}" data-amount="${esc(item.amount)}" checked>
+                    <input type="checkbox" class="bill-check" value="${item.id}" data-amount="${esc(item.amount)}" data-year="${esc(item.year)}" data-month="${esc(item.month)}" checked>
                     ${esc(item.year)}年${esc(item.month)}月 ${esc(item.fee_standard ? item.fee_standard.name : '')} · ${esc(item.amount)} 元 · 截止 ${esc(item.due_date)}
                 </label>
             `).join('') || '<p class="text-sm text-gray-500">' + empty[currentType()] + '</p>';
@@ -782,9 +833,11 @@
         function resultLabel(type, item) {
             if (type === 'storefront') return [item.door_no, item.shop_name, item.contact_name].filter(Boolean).join(' ');
             if (type === 'vehicle') return [item.code, item.owner_name, item.phone].filter(Boolean).join(' ');
-            return `${item.building ? item.building.name : ''} ${item.unit} ${item.room_number} ${item.owner_name || ''}`.trim();
+            return [item.room_code, item.building ? item.building.name : '', item.unit, item.room_number, item.owner_name].filter(Boolean).join(' ');
         }
 
+        periodStart.addEventListener('change', () => { periodTouched = true; });
+        periodEnd.addEventListener('change', () => { periodTouched = true; });
         typeInput.addEventListener('change', showFilters);
 
         document.getElementById('subject-find').addEventListener('click', async () => {
@@ -792,8 +845,7 @@
             const params = new URLSearchParams({ per_page: '20' });
             let path = '/api/admin/houses';
             if (type === 'house') {
-                params.set('building', document.getElementById('pay-building').value.trim());
-                params.set('room_number', document.getElementById('pay-room').value.trim());
+                params.set('room_code', document.getElementById('pay-room-code').value.trim());
                 params.set('owner_name', document.getElementById('pay-owner').value.trim());
             } else if (type === 'storefront') {
                 path = '/api/admin/storefronts';
@@ -843,6 +895,14 @@
                 notify('请先选择缴费对象和未缴费订单', true);
                 return;
             }
+            if (!periodStart.value || !periodEnd.value) {
+                notify('请选择收费开始和结束时间', true);
+                return;
+            }
+            if (periodStart.value > periodEnd.value) {
+                notify('收费结束不能早于收费开始', true);
+                return;
+            }
             try {
                 const payload = await request('/api/admin/payments', {
                     method: 'POST',
@@ -851,6 +911,8 @@
                         amount: Number(amount.value),
                         payment_method: document.getElementById('pay-method').value,
                         remark: document.getElementById('pay-remark').value.trim() || null,
+                        period_start: periodStart.value,
+                        period_end: periodEnd.value,
                     }),
                 });
                 notify('缴费成功，收据编号 ' + payload.data.receipt_no);

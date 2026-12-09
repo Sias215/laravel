@@ -22,6 +22,8 @@ CREATE TABLE `houses` (
   `electric_meter` decimal(10,2) DEFAULT NULL COMMENT '电表底数',
   `water_meter` decimal(10,2) DEFAULT NULL COMMENT '水表底数',
   `house_type` varchar(30) NOT NULL DEFAULT '' COMMENT '户型',
+  `storage_room_no` varchar(50) DEFAULT NULL COMMENT '储藏室号',
+  `parking_space_no` varchar(50) DEFAULT NULL COMMENT '车位号',
   `status` tinyint unsigned NOT NULL DEFAULT 1 COMMENT '状态：1启用 0停用',
   `created_at` timestamp NULL DEFAULT NULL COMMENT '创建时间',
   `updated_at` timestamp NULL DEFAULT NULL COMMENT '更新时间',
@@ -57,6 +59,8 @@ class House extends Model
         'electric_meter',
         'water_meter',
         'house_type',
+        'storage_room_no',
+        'parking_space_no',
         'status',
     ];
 

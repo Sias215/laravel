@@ -8,11 +8,11 @@ class AdminPageTest extends TestCase
 {
     public function test_admin_pages_render(): void
     {
-        $this->get('/admin/login')->assertOk()->assertSee('登录');
+        $this->get('/admin/login')->assertOk()->assertSee('登录')->assertDontSee('本地默认账号')->assertDontSee('12345678');
         $this->get('/admin')->assertOk()->assertSee('工作台');
         $this->get('/admin/buildings')->assertOk()->assertSee('楼栋列表')->assertSee('编辑楼栋')->assertDontSee('楼栋信息');
         $this->get('/admin/buildings/create')->assertOk()->assertSee('楼栋信息')->assertDontSee('编辑楼栋');
-        $this->get('/admin/houses')->assertOk()->assertSee('房屋列表')->assertSee('编辑房屋')->assertSee('导入 Excel')->assertSee('入伙日期')->assertDontSee('房屋信息');
+        $this->get('/admin/houses')->assertOk()->assertSee('房屋列表')->assertSee('编辑房屋')->assertSee('导入 Excel')->assertSee('入伙日期')->assertSee('全部单元')->assertSee('储藏室号')->assertSee('车位号')->assertDontSee('房屋信息');
         $this->get('/admin/houses/create')->assertOk()->assertSee('房屋信息')->assertDontSee('编辑房屋');
         $this->get('/admin/vehicles')->assertOk()->assertSee('车辆列表')->assertSee('编辑车辆')->assertSee('导入 Excel')->assertDontSee('车辆信息');
         $this->get('/admin/vehicles/create')->assertOk()->assertSee('车辆信息')->assertDontSee('编辑车辆');
@@ -21,7 +21,7 @@ class AdminPageTest extends TestCase
         $this->get('/admin/fee-standards')->assertOk()->assertSee('标准列表')->assertSee('编辑标准')->assertSee('生成待缴费订单')->assertDontSee('标准信息');
         $this->get('/admin/fee-standards/create')->assertOk()->assertSee('标准信息')->assertDontSee('编辑标准');
         $this->get('/admin/payment-orders')->assertOk()->assertSee('缴费列表')->assertSee('未缴费')->assertSee('已缴费')->assertSee('统计汇总')->assertSee('应收金额')->assertSee('已收金额')->assertSee('欠费金额')->assertSee('value="'.now('Asia/Shanghai')->format('Y-m').'"', false);
-        $this->get('/admin/payments')->assertOk()->assertSee('门面房')->assertSee('车位')->assertSee('应收金额')->assertSee('客服微信')->assertSee('刷卡')->assertSee('公户')->assertSee('收据预览')->assertSee('预览收据');
+        $this->get('/admin/payments')->assertOk()->assertSee('门面房')->assertSee('车位')->assertSee('应收金额')->assertSee('客服微信')->assertSee('刷卡')->assertSee('公户')->assertSee('收据预览')->assertSee('预览收据')->assertSee('房间代码')->assertSee('收费开始')->assertSee('收费结束');
         $this->get('/admin/arrears')->assertOk()->assertSee('欠费查询');
         $this->get('/admin/accounts')->assertOk()->assertSee('账户管理')->assertSee('新增账户')->assertSee('重置密码');
         $this->get('/admin/roles')->assertOk()->assertSee('角色权限')->assertSee('新增角色');

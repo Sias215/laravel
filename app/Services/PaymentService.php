@@ -19,11 +19,11 @@ class PaymentService
      *
      * @param  list<int>  $billIds
      */
-    public function pay(array $billIds, string $amount, string $method, ?string $remark, ?Admin $admin): Payment
+    public function pay(array $billIds, string $amount, string $method, ?string $remark, ?Admin $admin, ?string $periodStart = null, ?string $periodEnd = null): Payment
     {
         $amount = $this->money($amount);
 
-        return DB::transaction(function () use ($billIds, $amount, $method, $remark, $admin) {
+        return DB::transaction(function () use ($billIds, $amount, $method, $remark, $admin, $periodStart, $periodEnd) {
             $bills = Bill::query()->whereIn('id', $billIds)->lockForUpdate()->get()->sortBy('id')->values();
 
             if ($bills->count() !== count(array_unique($billIds))) {
@@ -65,8 +65,9 @@ class PaymentService
                 $pivot[$bill->id] = ['amount' => $share];
             }
 
+            $this->releaseVoidedBills($bills->modelKeys());
             $payment->bills()->attach($pivot);
-            $this->receipts->store($payment);
+            $this->receipts->store($payment, $periodStart, $periodEnd);
 
             return $payment->fresh()->load('bills:id,subject_type,subject_id,fee_standard_id,year,month,amount,status,paid_at,paid_amount');
         });
@@ -111,7 +112,43 @@ class PaymentService
             foreach ($payments as $payment) {
                 $payment->update(['status' => Payment::STATUS_INVALID]);
             }
+
+            DB::table('bill_payment')->whereIn('payment_id', $paymentIds)->delete();
         });
+    }
+
+    /**
+     * 已作废缴费如果还占着账单，bill_payment 的账单唯一约束会让再次缴费插不进去。
+     *
+     * @param  list<int>  $billIds
+     */
+    private function releaseVoidedBills(array $billIds): void
+    {
+        if ($billIds === []) {
+            return;
+        }
+
+        $paymentIds = DB::table('bill_payment')
+            ->whereIn('bill_id', $billIds)
+            ->pluck('payment_id');
+
+        if ($paymentIds->isEmpty()) {
+            return;
+        }
+
+        $voidedIds = Payment::query()
+            ->whereIn('id', $paymentIds)
+            ->where('status', Payment::STATUS_INVALID)
+            ->pluck('id');
+
+        if ($voidedIds->isEmpty()) {
+            return;
+        }
+
+        DB::table('bill_payment')
+            ->whereIn('bill_id', $billIds)
+            ->whereIn('payment_id', $voidedIds)
+            ->delete();
     }
 
     private function sameSubjectMessage(string $type): string

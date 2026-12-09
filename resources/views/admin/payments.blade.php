@@ -23,9 +23,8 @@
                     </select>
                 </label>
                 <div class="flex flex-wrap gap-3" id="pay-filters-house">
-                    <input class="fi-input w-full sm:w-32" id="pay-building" placeholder="楼栋名称">
-                    <input class="fi-input w-full sm:w-28" id="pay-room" placeholder="房号">
-                    <input class="fi-input w-full sm:w-32" id="pay-owner" placeholder="业主姓名">
+                    <input class="fi-input w-full sm:w-40" id="pay-room-code" placeholder="房间代码">
+                    <input class="fi-input w-full sm:w-32" id="pay-owner" placeholder="姓名">
                 </div>
                 <div class="flex flex-wrap gap-3" id="pay-filters-storefront" hidden>
                     <input class="fi-input w-full sm:w-32" id="pay-door" placeholder="门牌号">
@@ -50,6 +49,12 @@
                 <div class="grid gap-6 border-t border-gray-200 pt-6 sm:grid-cols-2">
                     <label class="fi-label">应收金额<input class="fi-input" id="pay-payable" type="text" readonly></label>
                     <label class="fi-label">实收金额<input class="fi-input" id="pay-amount" type="number" min="0.01" step="0.01"></label>
+                    <label class="fi-label">收费开始
+                        <input class="fi-input" id="pay-period-start" type="date" value="{{ now('Asia/Shanghai')->startOfMonth()->toDateString() }}" data-default="{{ now('Asia/Shanghai')->startOfMonth()->toDateString() }}">
+                    </label>
+                    <label class="fi-label">收费结束
+                        <input class="fi-input" id="pay-period-end" type="date" value="{{ now('Asia/Shanghai')->endOfMonth()->toDateString() }}" data-default="{{ now('Asia/Shanghai')->endOfMonth()->toDateString() }}">
+                    </label>
                     <label class="fi-label">支付方式
                         <select class="fi-input" id="pay-method">
                             <option value="cash">现金</option>
