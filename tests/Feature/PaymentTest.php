@@ -9,6 +9,7 @@ use App\Models\FeeStandard;
 use App\Models\House;
 use App\Models\Payment;
 use App\Services\JwtService;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -326,6 +327,135 @@ class PaymentTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.received_amount', '100.00')
             ->assertJsonPath('data.arrears_amount', '0.00');
+    }
+
+    public function test_payment_orders_can_be_filtered_by_date_and_exported(): void
+    {
+        ini_set('memory_limit', '512M');
+
+        $building = Building::query()->create([
+            'name' => '3号楼',
+            'total_floors' => 6,
+            'status' => 1,
+        ]);
+        $house = $this->house($building->id, '301');
+        $property = FeeStandard::query()->create([
+            'name' => '住宅物业费',
+            'type' => FeeStandard::TYPE_HOUSE,
+            'charge_method' => FeeStandard::CHARGE_FIXED,
+            'fixed_amount' => 100,
+            'cycle' => FeeStandard::CYCLE_MONTH,
+            'status' => 1,
+        ]);
+        $water = FeeStandard::query()->create([
+            'name' => '水费',
+            'type' => FeeStandard::TYPE_HOUSE,
+            'charge_method' => FeeStandard::CHARGE_FIXED,
+            'fixed_amount' => 30,
+            'cycle' => FeeStandard::CYCLE_MONTH,
+            'status' => 1,
+        ]);
+        $december = $this->bill($house->id, $property->id, 12, '100.00');
+        $november = $this->bill($house->id, $property->id, 11, '100.00');
+        $waterBill = $this->bill($house->id, $water->id, 12, '30.00');
+
+        $this->withToken($this->token)->postJson('/api/admin/payments', [
+            'bill_ids' => [$december->id],
+            'amount' => 100,
+            'payment_method' => 'cash',
+        ])->assertCreated();
+        $this->withToken($this->token)->postJson('/api/admin/payments', [
+            'bill_ids' => [$november->id],
+            'amount' => 100,
+            'payment_method' => 'cash',
+        ])->assertCreated();
+
+        $this->withToken($this->token)->getJson('/api/admin/payment-orders?'.http_build_query([
+            'status' => 'paid',
+            'start_date' => '2026-12-01',
+            'end_date' => '2026-12-15',
+            'fee_standard_id' => $property->id,
+        ]))->assertOk()->assertJsonPath('data.pagination.total', 1)
+            ->assertJsonPath('data.list.0.id', $december->id);
+
+        $this->withToken($this->token)->getJson('/api/admin/payment-orders?'.http_build_query([
+            'status' => 'paid',
+            'start_date' => '2026-11-01',
+            'end_date' => '2026-11-30',
+            'fee_standard_id' => $property->id,
+        ]))->assertOk()->assertJsonPath('data.pagination.total', 1)
+            ->assertJsonPath('data.list.0.id', $november->id);
+
+        $this->withToken($this->token)->getJson('/api/admin/payment-orders?'.http_build_query([
+            'status' => 'paid',
+            'start_date' => '2026-11-15',
+            'end_date' => '2026-12-10',
+            'fee_standard_id' => $property->id,
+            'per_page' => 1,
+        ]))->assertOk()->assertJsonPath('data.pagination.total', 2)
+            ->assertJsonCount(1, 'data.list');
+
+        $this->withToken($this->token)->getJson('/api/admin/payment-orders?'.http_build_query([
+            'status' => 'unpaid',
+            'start_date' => '2026-12-01',
+            'end_date' => '2026-12-31',
+            'fee_standard_id' => $water->id,
+        ]))->assertOk()->assertJsonPath('data.pagination.total', 1)
+            ->assertJsonPath('data.list.0.id', $waterBill->id);
+
+        $this->withToken($this->token)->getJson('/api/admin/payment-orders/export?'.http_build_query([
+            'status' => 'paid',
+            'start_date' => '2026-12-15',
+            'end_date' => '2026-12-01',
+            'fee_standard_id' => $property->id,
+        ]))->assertStatus(422)->assertJsonPath('message', '结束日期不能早于开始日期');
+
+        $this->flushHeaders();
+        $this->get('/api/admin/payment-orders/export?start_date=2026-12-01&end_date=2026-12-15')->assertUnauthorized();
+        $this->withToken($this->token);
+
+        $export = $this->withToken($this->token)->get('/api/admin/payment-orders/export?'.http_build_query([
+            'status' => 'paid',
+            'start_date' => '2026-12-01',
+            'end_date' => '2026-12-15',
+            'fee_standard_id' => $property->id,
+            'type' => 'house',
+        ]));
+        $export->assertOk();
+        $this->assertStringContainsString(
+            rawurlencode('12月1日至15日住宅物业费已缴费账单.xlsx'),
+            (string) $export->headers->get('content-disposition')
+        );
+
+        $path = tempnam(sys_get_temp_dir(), 'orders');
+        file_put_contents($path, $export->streamedContent());
+        $sheet = IOFactory::load($path)->getActiveSheet();
+        $this->assertSame('类型', $sheet->getCell('A1')->getValue());
+        $this->assertSame('缴费时间', $sheet->getCell('H1')->getValue());
+        $this->assertSame('房屋', $sheet->getCell('A2')->getValue());
+        $this->assertSame('住宅物业费', $sheet->getCell('D2')->getValue());
+        $this->assertSame('2026-12', $sheet->getCell('E2')->getValue());
+        $this->assertSame('已缴费', $sheet->getCell('G2')->getValue());
+        $this->assertNull($sheet->getCell('A3')->getValue());
+
+        $all = $this->withToken($this->token)->get('/api/admin/payment-orders/export?'.http_build_query([
+            'status' => 'paid',
+            'start_date' => '2026-11-01',
+            'end_date' => '2026-12-31',
+            'fee_standard_id' => $property->id,
+            'per_page' => 1,
+        ]));
+        $all->assertOk();
+        $this->assertStringContainsString(
+            rawurlencode('11月1日至12月31日住宅物业费已缴费账单.xlsx'),
+            (string) $all->headers->get('content-disposition')
+        );
+        $allPath = tempnam(sys_get_temp_dir(), 'orders');
+        file_put_contents($allPath, $all->streamedContent());
+        $allSheet = IOFactory::load($allPath)->getActiveSheet();
+        $this->assertSame('2026-12', $allSheet->getCell('E2')->getValue());
+        $this->assertSame('2026-11', $allSheet->getCell('E3')->getValue());
+        $this->assertNull($allSheet->getCell('A4')->getValue());
     }
 
     private function house(int $buildingId, string $roomNumber): House

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Exceptions\PaymentException;
+use App\Exports\PaymentOrderExport;
 use App\Models\Bill;
 use App\Models\FeeStandard;
 use App\Models\House;
@@ -17,98 +18,44 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class PaymentOrderController extends AdminController
 {
     /**
-     * 缴费订单。status=unpaid 未缴费，status=paid 已缴费。可按房屋、车辆、门面房筛选。
+     * 缴费订单。status=unpaid 未缴费，status=paid 已缴费。可按日期、类型和收费标准筛选。
      */
     public function index(Request $request): JsonResponse
     {
-        $validator = Validator::make($request->all(), [
-            'status' => ['nullable', 'string', Rule::in([Bill::STATUS_UNPAID, Bill::STATUS_PAID])],
-            'type' => ['nullable', 'string', Rule::in([
-                FeeStandard::TYPE_HOUSE,
-                FeeStandard::TYPE_VEHICLE,
-                FeeStandard::TYPE_STOREFRONT,
-            ])],
-            'year' => ['nullable', 'integer', 'min:2000', 'max:2100'],
-            'month' => ['nullable', 'integer', 'min:1', 'max:12'],
-            'fee_standard_id' => ['nullable', 'integer', 'min:1'],
-        ], [
-            'status.in' => '订单状态不正确',
-            'type.in' => '类型只能是房屋、车辆或门面房',
-            'month.min' => '月份必须在 1 到 12 之间',
-            'month.max' => '月份必须在 1 到 12 之间',
-            'fee_standard_id.integer' => '收费标准不正确',
-        ]);
+        $filters = $this->orderFilters($request, false);
 
-        if ($validator->fails()) {
-            return ApiResponse::error($validator->errors()->first());
+        if ($filters instanceof JsonResponse) {
+            return $filters;
         }
 
-        $status = (string) $request->input('status', Bill::STATUS_UNPAID);
-        $query = Bill::query()
-            ->with('feeStandard:id,name,type')
-            ->with(['subject' => function (MorphTo $morphTo) {
-                $morphTo->morphWith([
-                    House::class => ['building'],
-                ]);
-            }])
-            ->orderByDesc('year')
-            ->orderByDesc('month')
-            ->orderByDesc('id');
-
-        if ($status === Bill::STATUS_PAID) {
-            $query->where('status', Bill::STATUS_PAID)
-                ->whereHas('payments', function ($payment) {
-                    $payment->where('payments.status', Payment::STATUS_VALID);
-                });
-        } else {
-            $query->where('status', Bill::STATUS_UNPAID);
-        }
-
-        if ($request->filled('type')) {
-            $query->where('subject_type', (string) $request->input('type'));
-        }
-
-        if ($request->filled('year')) {
-            $query->where('year', $request->integer('year'));
-        }
-
-        if ($request->filled('month')) {
-            $query->where('month', $request->integer('month'));
-        }
-
-        if ($request->filled('fee_standard_id')) {
-            $query->where('fee_standard_id', $request->integer('fee_standard_id'));
-        }
-
-        $paginator = $query->paginate($this->perPage($request));
-        $paginator->setCollection($paginator->getCollection()->map(function (Bill $bill) {
-            $summary = ChargeSubject::summary($bill);
-
-            return [
-                'id' => $bill->id,
-                'subject_type' => $summary['subject_type'],
-                'subject_type_label' => ChargeSubject::label($summary['subject_type']),
-                'subject_id' => $bill->subject_id,
-                'subject_label' => $summary['subject_label'],
-                'name' => $summary['name'],
-                'fee_name' => $bill->feeStandard?->name ?? '',
-                'year' => $bill->year,
-                'month' => $bill->month,
-                'amount' => number_format((float) $bill->amount, 2, '.', ''),
-                'status' => $bill->status,
-                'due_date' => $bill->due_date->toDateString(),
-                'paid_at' => $bill->paid_at?->format('Y-m-d H:i'),
-            ];
-        })->values());
+        $paginator = $this->ordersQuery($filters)->paginate($this->perPage($request));
+        $paginator->setCollection($paginator->getCollection()->map(fn (Bill $bill) => $this->presentOrder($bill))->values());
 
         return ApiResponse::success($this->pageData($paginator));
+    }
+
+    /**
+     * 按与列表相同的条件导出全部订单。文件名用筛选日期、收费标准和缴费状态。
+     */
+    public function export(Request $request): BinaryFileResponse|JsonResponse
+    {
+        $filters = $this->orderFilters($request, true);
+
+        if ($filters instanceof JsonResponse) {
+            return $filters;
+        }
+
+        return Excel::download(new PaymentOrderExport($this->ordersQuery($filters)), $this->exportFilename($filters));
     }
 
     /**
@@ -300,6 +247,168 @@ class PaymentOrderController extends AdminController
         }
 
         return ApiResponse::success(null, '已改为未缴费');
+    }
+
+    /**
+     * @return array{status: string, type: string, start: ?Carbon, end: ?Carbon, year: ?int, month: ?int, fee_standard_id: ?int, fee_standard_name: string}|JsonResponse
+     */
+    private function orderFilters(Request $request, bool $datesRequired): array|JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'status' => ['nullable', 'string', Rule::in([Bill::STATUS_UNPAID, Bill::STATUS_PAID])],
+            'type' => ['nullable', 'string', Rule::in([
+                FeeStandard::TYPE_HOUSE,
+                FeeStandard::TYPE_VEHICLE,
+                FeeStandard::TYPE_STOREFRONT,
+            ])],
+            'start_date' => [$datesRequired ? 'required' : 'nullable', 'date', 'required_with:end_date'],
+            'end_date' => [$datesRequired ? 'required' : 'nullable', 'date', 'required_with:start_date', 'after_or_equal:start_date'],
+            'year' => ['nullable', 'integer', 'min:2000', 'max:2100'],
+            'month' => ['nullable', 'integer', 'min:1', 'max:12'],
+            'fee_standard_id' => ['nullable', 'integer', 'min:1'],
+        ], [
+            'status.in' => '订单状态不正确',
+            'type.in' => '类型只能是房屋、车辆或门面房',
+            'start_date.required' => '请选择开始日期',
+            'start_date.date' => '开始日期不正确',
+            'start_date.required_with' => '请选择开始日期',
+            'end_date.required' => '请选择结束日期',
+            'end_date.date' => '结束日期不正确',
+            'end_date.required_with' => '请选择结束日期',
+            'end_date.after_or_equal' => '结束日期不能早于开始日期',
+            'month.min' => '月份必须在 1 到 12 之间',
+            'month.max' => '月份必须在 1 到 12 之间',
+            'fee_standard_id.integer' => '收费标准不正确',
+        ]);
+
+        if ($validator->fails()) {
+            return ApiResponse::error($validator->errors()->first());
+        }
+
+        $standardName = '全部收费标准';
+        $standardId = $request->filled('fee_standard_id') ? $request->integer('fee_standard_id') : null;
+
+        if ($standardId !== null) {
+            $standard = FeeStandard::query()->find($standardId);
+
+            if ($standard === null) {
+                return ApiResponse::error('收费标准不存在', 404);
+            }
+
+            $standardName = $standard->name;
+        }
+
+        return [
+            'status' => (string) $request->input('status', Bill::STATUS_UNPAID),
+            'type' => (string) $request->input('type', ''),
+            'start' => $request->filled('start_date') ? Carbon::parse((string) $request->input('start_date'))->startOfDay() : null,
+            'end' => $request->filled('end_date') ? Carbon::parse((string) $request->input('end_date'))->startOfDay() : null,
+            'year' => $request->filled('year') ? $request->integer('year') : null,
+            'month' => $request->filled('month') ? $request->integer('month') : null,
+            'fee_standard_id' => $standardId,
+            'fee_standard_name' => $standardName,
+        ];
+    }
+
+    /**
+     * 日期范围按账单月份是否落在区间内筛选。12 月 1 日至 15 日仍包含 12 月账单。
+     *
+     * @param  array{status: string, type: string, start: ?Carbon, end: ?Carbon, year: ?int, month: ?int, fee_standard_id: ?int, fee_standard_name: string}  $filters
+     * @return Builder<Bill>
+     */
+    private function ordersQuery(array $filters): Builder
+    {
+        $query = Bill::query()
+            ->with('feeStandard:id,name,type')
+            ->with(['subject' => function (MorphTo $morphTo) {
+                $morphTo->morphWith([
+                    House::class => ['building'],
+                ]);
+            }])
+            ->orderByDesc('year')
+            ->orderByDesc('month')
+            ->orderByDesc('id');
+
+        if ($filters['status'] === Bill::STATUS_PAID) {
+            $query->where('status', Bill::STATUS_PAID)
+                ->whereHas('payments', function ($payment) {
+                    $payment->where('payments.status', Payment::STATUS_VALID);
+                });
+        } else {
+            $query->where('status', Bill::STATUS_UNPAID);
+        }
+
+        if ($filters['type'] !== '') {
+            $query->where('subject_type', $filters['type']);
+        }
+
+        if ($filters['start'] !== null && $filters['end'] !== null) {
+            $from = ($filters['start']->year * 12) + $filters['start']->month;
+            $to = ($filters['end']->year * 12) + $filters['end']->month;
+            $query->whereRaw('(year * 12 + month) between ? and ?', [$from, $to]);
+        } else {
+            if ($filters['year'] !== null) {
+                $query->where('year', $filters['year']);
+            }
+
+            if ($filters['month'] !== null) {
+                $query->where('month', $filters['month']);
+            }
+        }
+
+        if ($filters['fee_standard_id'] !== null) {
+            $query->where('fee_standard_id', $filters['fee_standard_id']);
+        }
+
+        return $query;
+    }
+
+    /**
+     * @return array<string, int|string|null>
+     */
+    private function presentOrder(Bill $bill): array
+    {
+        $summary = ChargeSubject::summary($bill);
+
+        return [
+            'id' => $bill->id,
+            'subject_type' => $summary['subject_type'],
+            'subject_type_label' => ChargeSubject::label($summary['subject_type']),
+            'subject_id' => $bill->subject_id,
+            'subject_label' => $summary['subject_label'],
+            'name' => $summary['name'],
+            'fee_name' => $bill->feeStandard?->name ?? '',
+            'year' => $bill->year,
+            'month' => $bill->month,
+            'amount' => number_format((float) $bill->amount, 2, '.', ''),
+            'status' => $bill->status,
+            'due_date' => $bill->due_date->toDateString(),
+            'paid_at' => $bill->paid_at?->format('Y-m-d H:i'),
+        ];
+    }
+
+    /**
+     * @param  array{status: string, start: ?Carbon, end: ?Carbon, fee_standard_name: string}  $filters
+     */
+    private function exportFilename(array $filters): string
+    {
+        $start = $filters['start'];
+        $end = $filters['end'];
+        $startText = $start->month.'月'.$start->day.'日';
+        $endText = $end->day.'日';
+
+        if ($start->year !== $end->year) {
+            $startText = $start->year.'年'.$startText;
+            $endText = $end->year.'年'.$end->month.'月'.$end->day.'日';
+        } elseif ($start->month !== $end->month) {
+            $endText = $end->month.'月'.$end->day.'日';
+        }
+
+        $statusText = $filters['status'] === Bill::STATUS_PAID ? '已缴费' : '未缴费';
+        $name = $startText.'至'.$endText.$filters['fee_standard_name'].$statusText.'账单';
+        $name = str_replace(['\\', '/', ':', '*', '?', '"', '<', '>', '|'], '', $name);
+
+        return $name.'.xlsx';
     }
 
     private function money(string $value): string

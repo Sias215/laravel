@@ -50,6 +50,20 @@
         return rows;
     }
 
+    function filenameFromResponse(response, fallback) {
+        const header = response.headers.get('Content-Disposition') || '';
+        const encoded = header.match(/filename\*=UTF-8''([^;]+)/i);
+        if (encoded) {
+            try {
+                return decodeURIComponent(encoded[1].trim().replace(/["']/g, ''));
+            } catch (error) {
+                return fallback;
+            }
+        }
+        const plain = header.match(/filename="([^"]+)"/i);
+        return plain ? plain[1] : fallback;
+    }
+
     async function download(url, filename) {
         const response = await fetch(url, {
             headers: { Authorization: 'Bearer ' + localStorage.getItem(tokenKey) },
@@ -69,7 +83,7 @@
         const blob = await response.blob();
         const link = document.createElement('a');
         link.href = URL.createObjectURL(blob);
-        link.download = filename;
+        link.download = filenameFromResponse(response, filename);
         document.body.appendChild(link);
         link.click();
         link.remove();

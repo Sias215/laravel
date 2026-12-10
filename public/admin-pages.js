@@ -522,7 +522,8 @@
         const summaryStandard = document.getElementById('summary-standard');
         const ordersStandard = document.getElementById('orders-standard');
         const summaryMonth = document.getElementById('summary-month');
-        const ordersMonth = document.getElementById('orders-month');
+        const ordersStart = document.getElementById('orders-start');
+        const ordersEnd = document.getElementById('orders-end');
         let page = 1;
         let status = 'unpaid';
         let summaryReady = false;
@@ -533,11 +534,19 @@
             document.getElementById('orders-paid').className = 'fi-btn ' + (status === 'paid' ? 'fi-btn-primary' : 'fi-btn-gray');
         }
 
-        if (!summaryMonth.value || !ordersMonth.value) {
+        if (!summaryMonth.value) {
             const now = new Date();
-            const current = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
-            if (!summaryMonth.value) summaryMonth.value = current;
-            if (!ordersMonth.value) ordersMonth.value = current;
+            summaryMonth.value = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+        }
+
+        if (!ordersStart.value || !ordersEnd.value) {
+            const now = new Date();
+            const month = now.getMonth();
+            const start = new Date(now.getFullYear(), month, 1);
+            const end = new Date(now.getFullYear(), month + 1, 0);
+            const iso = (date) => date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
+            if (!ordersStart.value) ordersStart.value = iso(start);
+            if (!ordersEnd.value) ordersEnd.value = iso(end);
         }
 
         async function loadSummary() {
@@ -567,21 +576,35 @@
             document.getElementById('summary-arrears').textContent = formatAmount(data.arrears_amount);
         }
 
-        async function load(nextPage) {
-            page = nextPage || page;
-            const period = ordersMonth.value;
+        function orderParams(pageNumber) {
+            const start = ordersStart.value;
+            const end = ordersEnd.value;
+            if (!start || !end) {
+                notify('请选择开始和结束日期', true);
+                return null;
+            }
+            if (end < start) {
+                notify('结束日期不能早于开始日期', true);
+                return null;
+            }
             const params = new URLSearchParams({
-                per_page: '15',
-                page: String(page),
                 status,
                 type: document.getElementById('orders-type').value,
+                start_date: start,
+                end_date: end,
             });
-            if (period) {
-                const [year, month] = period.split('-');
-                params.set('year', year);
-                params.set('month', String(Number(month)));
+            if (pageNumber) {
+                params.set('per_page', '15');
+                params.set('page', String(pageNumber));
             }
             if (ordersStandard.value) params.set('fee_standard_id', ordersStandard.value);
+            return params;
+        }
+
+        async function load(nextPage) {
+            page = nextPage || page;
+            const params = orderParams(page);
+            if (!params) return;
             const payload = await request('/api/admin/payment-orders?' + params.toString());
             const statusText = { unpaid: '未缴费', paid: '已缴费' };
             table.innerHTML = payload.data.list.map((item) => {
@@ -626,6 +649,15 @@
             load(1).catch((error) => notify(error.message, true));
         });
         document.getElementById('orders-search').addEventListener('click', () => load(1).catch((error) => notify(error.message, true)));
+        document.getElementById('orders-export').addEventListener('click', async () => {
+            const params = orderParams();
+            if (!params) return;
+            try {
+                await download('/api/admin/payment-orders/export?' + params.toString(), '缴费账单.xlsx');
+            } catch (error) {
+                notify(error.message, true);
+            }
+        });
         document.getElementById('summary-search').addEventListener('click', () => loadSummary().catch((error) => notify(error.message, true)));
         await loadSummary();
         await load(1);

@@ -24,7 +24,7 @@ class AdminPageTest extends TestCase
         $this->get('/admin/storefronts/create')->assertOk()->assertSee('门面房信息')->assertDontSee('编辑门面房');
         $this->get('/admin/fee-standards')->assertOk()->assertSee('标准列表')->assertSee('编辑标准')->assertSee('生成待缴费订单')->assertDontSee('标准信息');
         $this->get('/admin/fee-standards/create')->assertOk()->assertSee('标准信息')->assertDontSee('编辑标准');
-        $this->get('/admin/payment-orders')->assertOk()->assertSee('缴费列表')->assertSee('未缴费')->assertSee('已缴费')->assertSee('统计汇总')->assertSee('应收金额')->assertSee('已收金额')->assertSee('欠费金额')->assertSee('value="'.now('Asia/Shanghai')->format('Y-m').'"', false);
+        $this->get('/admin/payment-orders')->assertOk()->assertSee('缴费列表')->assertSee('未缴费')->assertSee('已缴费')->assertSee('统计汇总')->assertSee('应收金额')->assertSee('已收金额')->assertSee('欠费金额')->assertSee('导出')->assertSee('value="'.now('Asia/Shanghai')->format('Y-m').'"', false)->assertSee('value="'.now('Asia/Shanghai')->startOfMonth()->toDateString().'"', false)->assertSee('value="'.now('Asia/Shanghai')->endOfMonth()->toDateString().'"', false);
         $this->get('/admin/payments')->assertOk()->assertSee('门面房')->assertSee('车位')->assertSee('应收金额')->assertSee('客服微信')->assertSee('刷卡')->assertSee('公户')->assertSee('收据预览')->assertSee('预览收据')->assertSee('房间代码')->assertSee('收费开始')->assertSee('收费结束');
         $this->get('/admin/arrears')->assertOk()->assertSee('欠费查询');
         $this->get('/admin/accounts')->assertOk()->assertSee('账户管理')->assertSee('新增账户')->assertSee('重置密码');

@@ -48,8 +48,11 @@
                     <option value="storefront">门面房</option>
                 </select>
                 <select class="fi-input" id="orders-standard"></select>
-                <input class="fi-input w-full sm:w-40" id="orders-month" type="month" value="{{ now('Asia/Shanghai')->format('Y-m') }}">
+                <input class="fi-input w-full sm:w-40" id="orders-start" type="date" value="{{ now('Asia/Shanghai')->startOfMonth()->toDateString() }}" aria-label="开始日期">
+                <span class="text-sm text-gray-500">至</span>
+                <input class="fi-input w-full sm:w-40" id="orders-end" type="date" value="{{ now('Asia/Shanghai')->endOfMonth()->toDateString() }}" aria-label="结束日期">
                 <button class="fi-btn fi-btn-gray" type="button" id="orders-search">查询</button>
+                <button class="fi-btn fi-btn-gray" type="button" id="orders-export">导出</button>
             </div>
         </div>
         <div class="fi-ta overflow-x-auto">
