@@ -301,8 +301,8 @@ class PaymentOrderController extends AdminController
         return [
             'status' => (string) $request->input('status', Bill::STATUS_UNPAID),
             'type' => (string) $request->input('type', ''),
-            'start' => $request->filled('start_date') ? Carbon::parse((string) $request->input('start_date'))->startOfDay() : null,
-            'end' => $request->filled('end_date') ? Carbon::parse((string) $request->input('end_date'))->startOfDay() : null,
+            'start' => $request->filled('start_date') ? Carbon::parse((string) $request->input('start_date'), 'Asia/Shanghai')->startOfDay() : null,
+            'end' => $request->filled('end_date') ? Carbon::parse((string) $request->input('end_date'), 'Asia/Shanghai')->endOfDay() : null,
             'year' => $request->filled('year') ? $request->integer('year') : null,
             'month' => $request->filled('month') ? $request->integer('month') : null,
             'fee_standard_id' => $standardId,
@@ -311,7 +311,7 @@ class PaymentOrderController extends AdminController
     }
 
     /**
-     * 日期范围按账单月份是否落在区间内筛选。12 月 1 日至 15 日仍包含 12 月账单。
+     * 已缴费按 bills.paid_at 落在所选日期内筛选，未缴费仍按账单月份是否落在区间内。
      *
      * @param  array{status: string, type: string, start: ?Carbon, end: ?Carbon, year: ?int, month: ?int, fee_standard_id: ?int, fee_standard_name: string}  $filters
      * @return Builder<Bill>
@@ -343,9 +343,16 @@ class PaymentOrderController extends AdminController
         }
 
         if ($filters['start'] !== null && $filters['end'] !== null) {
-            $from = ($filters['start']->year * 12) + $filters['start']->month;
-            $to = ($filters['end']->year * 12) + $filters['end']->month;
-            $query->whereRaw('(year * 12 + month) between ? and ?', [$from, $to]);
+            if ($filters['status'] === Bill::STATUS_PAID) {
+                $query->whereBetween('paid_at', [
+                    $filters['start']->copy()->utc(),
+                    $filters['end']->copy()->utc(),
+                ]);
+            } else {
+                $from = ($filters['start']->year * 12) + $filters['start']->month;
+                $to = ($filters['end']->year * 12) + $filters['end']->month;
+                $query->whereRaw('(year * 12 + month) between ? and ?', [$from, $to]);
+            }
         } else {
             if ($filters['year'] !== null) {
                 $query->where('year', $filters['year']);

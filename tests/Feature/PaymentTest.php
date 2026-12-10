@@ -370,13 +370,16 @@ class PaymentTest extends TestCase
             'payment_method' => 'cash',
         ])->assertCreated();
 
+        $december->update(['paid_at' => '2026-11-20 02:00:00']);
+        $november->update(['paid_at' => '2026-12-10 02:00:00']);
+
         $this->withToken($this->token)->getJson('/api/admin/payment-orders?'.http_build_query([
             'status' => 'paid',
             'start_date' => '2026-12-01',
             'end_date' => '2026-12-15',
             'fee_standard_id' => $property->id,
         ]))->assertOk()->assertJsonPath('data.pagination.total', 1)
-            ->assertJsonPath('data.list.0.id', $december->id);
+            ->assertJsonPath('data.list.0.id', $november->id);
 
         $this->withToken($this->token)->getJson('/api/admin/payment-orders?'.http_build_query([
             'status' => 'paid',
@@ -384,7 +387,7 @@ class PaymentTest extends TestCase
             'end_date' => '2026-11-30',
             'fee_standard_id' => $property->id,
         ]))->assertOk()->assertJsonPath('data.pagination.total', 1)
-            ->assertJsonPath('data.list.0.id', $november->id);
+            ->assertJsonPath('data.list.0.id', $december->id);
 
         $this->withToken($this->token)->getJson('/api/admin/payment-orders?'.http_build_query([
             'status' => 'paid',
@@ -434,7 +437,7 @@ class PaymentTest extends TestCase
         $this->assertSame('缴费时间', $sheet->getCell('H1')->getValue());
         $this->assertSame('房屋', $sheet->getCell('A2')->getValue());
         $this->assertSame('住宅物业费', $sheet->getCell('D2')->getValue());
-        $this->assertSame('2026-12', $sheet->getCell('E2')->getValue());
+        $this->assertSame('2026-11', $sheet->getCell('E2')->getValue());
         $this->assertSame('已缴费', $sheet->getCell('G2')->getValue());
         $this->assertNull($sheet->getCell('A3')->getValue());
 
