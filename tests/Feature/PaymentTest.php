@@ -106,19 +106,19 @@ class PaymentTest extends TestCase
             'bill_ids' => [$january->id, $february->id],
             'period_start' => '2026-01-01',
             'period_end' => '2026-02-28',
-        ]))->assertOk()->assertJsonPath('data.amount', '180.50');
+        ]))->assertOk()->assertJsonPath('data.amount', '320.00');
 
         $this->withToken($this->token)->getJson('/api/admin/payment-orders/quote?'.http_build_query([
             'bill_ids' => [$january->id, $february->id],
             'period_start' => '2026-01-01',
             'period_end' => '2026-01-15',
-        ]))->assertOk()->assertJsonPath('data.amount', '48.39');
+        ]))->assertOk()->assertJsonPath('data.amount', '77.42');
 
         $this->withToken($this->token)->getJson('/api/admin/payment-orders/quote?'.http_build_query([
             'bill_ids' => [$january->id],
             'period_start' => '2026-01-01',
             'period_end' => '2026-03-31',
-        ]))->assertOk()->assertJsonPath('data.amount', '300.00');
+        ]))->assertOk()->assertJsonPath('data.amount', '480.00');
 
         $response = $this->withToken($this->token)->postJson('/api/admin/payments', [
             'bill_ids' => [$january->id, $february->id],
@@ -148,16 +148,16 @@ class PaymentTest extends TestCase
         $viewData = new \ReflectionMethod(\App\Services\ReceiptService::class, 'viewData');
         $receipt = $viewData->invoke(app(\App\Services\ReceiptService::class), $payment, $receiptNo, resource_path('fonts/NotoSansSC-Regular.ttf'), '2026-03-01', '2026-03-31');
         $this->assertSame('20260301-20260331', $receipt['lines'][0]['period']);
-        $this->assertSame('80.50', $receipt['lines'][0]['payable']);
+        $this->assertSame('160.00', $receipt['lines'][0]['payable']);
         $this->assertSame('80.00（㎡）', $receipt['lines'][0]['usage']);
         $this->assertSame('2.00元/㎡/月', $receipt['lines'][0]['unit_price']);
         $this->assertSame('80.00㎡', $receipt['metric']);
         $covered = $viewData->invoke(app(\App\Services\ReceiptService::class), $payment, $receiptNo, resource_path('fonts/NotoSansSC-Regular.ttf'), '2026-01-01', '2026-02-28');
-        $this->assertSame('180.50', $covered['lines'][0]['payable']);
+        $this->assertSame('320.00', $covered['lines'][0]['payable']);
         $html = view('receipts.payment', $receipt)->render();
         $this->assertStringNotContainsString('减免金额', $html);
         $this->assertStringNotContainsString('支付方式', $html);
-        $this->assertStringContainsString('80.50元', $html);
+        $this->assertStringContainsString('160.00元', $html);
         $this->assertLessThan(mb_strpos($html, '实收合计'), mb_strpos($html, '应收合计'));
 
         $download = $this->withToken($this->token)->get('/api/admin/payments/'.$payment->id.'/receipt');
@@ -327,6 +327,43 @@ class PaymentTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.received_amount', '100.00')
             ->assertJsonPath('data.arrears_amount', '0.00');
+    }
+
+    public function test_area_charge_for_many_months_is_rounded_once(): void
+    {
+        $building = Building::query()->create([
+            'name' => '4号楼',
+            'total_floors' => 6,
+            'status' => 1,
+        ]);
+        $house = $this->house($building->id, '401');
+        $standard = FeeStandard::query()->create([
+            'name' => '住宅物业费全年',
+            'type' => FeeStandard::TYPE_HOUSE,
+            'charge_method' => FeeStandard::CHARGE_AREA,
+            'unit_price' => 0.9,
+            'cycle' => FeeStandard::CYCLE_MONTH,
+            'status' => 1,
+        ]);
+        $ids = [];
+
+        for ($month = 1; $month <= 12; $month++) {
+            $bill = $this->bill($house->id, $standard->id, $month, '110.04');
+            $bill->update(['area' => '122.27']);
+            $ids[] = $bill->id;
+        }
+
+        $this->withToken($this->token)->getJson('/api/admin/payment-orders/quote?'.http_build_query([
+            'bill_ids' => $ids,
+            'period_start' => '2026-01-01',
+            'period_end' => '2026-12-31',
+        ]))->assertOk()->assertJsonPath('data.amount', '1320.52');
+
+        $this->withToken($this->token)->getJson('/api/admin/payment-orders/quote?'.http_build_query([
+            'bill_ids' => [$ids[0]],
+            'period_start' => '2026-01-01',
+            'period_end' => '2026-01-15',
+        ]))->assertOk()->assertJsonPath('data.amount', '53.25');
     }
 
     public function test_payment_orders_can_be_filtered_by_date_and_exported(): void

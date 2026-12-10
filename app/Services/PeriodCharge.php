@@ -3,15 +3,16 @@
 namespace App\Services;
 
 use App\Models\Bill;
+use App\Models\FeeStandard;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
 class PeriodCharge
 {
     /**
-     * 按收费时段折算应收。同一个收费标准只取一份月单价：
-     * 时段里某个月有选中账单时用该账单金额，没有则用最近一张账单的金额。
-     * 不满整月按天数占当月天数的比例计算。
+     * 按收费时段折算应收。按面积计费时用面积乘单价的精确月金额，
+     * 整段时段加总后再四舍五入到分，避免逐月舍入把误差叠上去。
+     * 不满整月按天数占当月天数的比例计算。没有选中账单的月份沿用最近一张账单。
      *
      * @param  Collection<int, Bill>  $bills
      */
@@ -24,6 +25,7 @@ class PeriodCharge
             return '0.00';
         }
 
+        Bill::query()->getModel()->newCollection($bills->all())->loadMissing('feeStandard');
         $total = '0.00';
 
         foreach ($bills->groupBy('fee_standard_id') as $group) {
@@ -39,16 +41,16 @@ class PeriodCharge
     private function forStandard(Collection $group, Carbon $start, Carbon $end): string
     {
         $sorted = $group->sortBy([['year', 'asc'], ['month', 'asc'], ['id', 'asc']])->values();
-        $rates = [];
+        $byMonth = [];
 
         foreach ($sorted as $bill) {
-            $rates[sprintf('%04d-%02d', $bill->year, $bill->month)] = $this->toCents($this->money((string) $bill->amount));
+            $byMonth[sprintf('%04d-%02d', $bill->year, $bill->month)] = $bill;
         }
 
-        $fallback = $this->toCents($this->money((string) $sorted->last()->amount));
+        $fallback = $sorted->last();
         $cursor = $start->copy()->startOfMonth();
         $lastMonth = $end->copy()->startOfMonth();
-        $cents = 0;
+        $exact = '0';
 
         while ($cursor->lte($lastMonth)) {
             $monthStart = $cursor->copy()->startOfMonth();
@@ -57,42 +59,44 @@ class PeriodCharge
             $overlapEnd = $end->lessThan($monthEnd) ? $end->copy() : $monthEnd;
             $days = (int) $overlapStart->diffInDays($overlapEnd) + 1;
             $daysInMonth = $monthStart->daysInMonth;
-            $monthly = $rates[$cursor->format('Y-m')] ?? $fallback;
-            $cents += (int) round($monthly * $days / $daysInMonth);
+            $bill = $byMonth[$cursor->format('Y-m')] ?? $fallback;
+            $monthly = $this->exactMonthly($bill);
+            $share = bcdiv(bcmul($monthly, (string) $days, 8), (string) $daysInMonth, 8);
+            $exact = bcadd($exact, $share, 8);
             $cursor->addMonth();
         }
 
-        return $this->fromCents($cents);
+        return $this->roundMoney($exact);
+    }
+
+    /**
+     * 按面积计费用面积乘单价，保留足够小数。其他计费方式用账单上的月金额。
+     */
+    private function exactMonthly(Bill $bill): string
+    {
+        $standard = $bill->feeStandard;
+
+        if ($standard?->charge_method === FeeStandard::CHARGE_AREA && $bill->area !== null && $standard->unit_price !== null) {
+            return bcmul((string) $bill->area, (string) $standard->unit_price, 8);
+        }
+
+        return bcadd((string) $bill->amount, '0', 8);
     }
 
     private function add(string $left, string $right): string
     {
-        if (function_exists('bcadd')) {
-            return bcadd($left, $right, 2);
-        }
-
-        return $this->money((string) (((float) $left) + ((float) $right)));
+        return bcadd($left, $right, 2);
     }
 
-    private function money(string $value): string
+    /**
+     * 四舍五入到分。先加 0.005 再截断，避免 bcmath 直接截断。
+     */
+    private function roundMoney(string $value): string
     {
-        return number_format((float) $value, 2, '.', '');
-    }
+        $negative = str_starts_with($value, '-');
+        $absolute = ltrim($value, '-');
+        $rounded = bcadd($absolute, '0.005', 2);
 
-    private function toCents(string $amount): int
-    {
-        if (function_exists('bcmul')) {
-            return (int) bcmul($this->money($amount), '100', 0);
-        }
-
-        return (int) round((float) $this->money($amount) * 100);
-    }
-
-    private function fromCents(int $cents): string
-    {
-        $sign = $cents < 0 ? '-' : '';
-        $cents = abs($cents);
-
-        return $sign.intdiv($cents, 100).'.'.str_pad((string) ($cents % 100), 2, '0', STR_PAD_LEFT);
+        return ($negative ? '-' : '').$rounded;
     }
 }
