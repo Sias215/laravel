@@ -16,7 +16,7 @@
     <label class="fi-label">状态
         <select class="fi-input" name="status"><option value="1">启用</option><option value="0">停用</option></select>
     </label>
-    <p class="text-sm leading-6 text-gray-500 sm:col-span-2">房屋和门面房按面积乘单价生成，车辆按每月固定金额生成。在标准列表选择月份后生成当月待缴费订单。</p>
+    <p class="text-sm leading-6 text-gray-500 sm:col-span-2">房屋和门面房按面积乘单价计算，车辆按每月固定金额计算。待缴费由房屋、车位、门面房的有效期决定。</p>
     <div class="flex flex-wrap gap-3 sm:col-span-2">
         <button class="fi-btn fi-btn-primary" id="{{ $submitId }}" type="submit">{{ $submitLabel }}</button>
         {{ $extra ?? '' }}

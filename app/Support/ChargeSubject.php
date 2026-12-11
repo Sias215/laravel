@@ -2,7 +2,6 @@
 
 namespace App\Support;
 
-use App\Models\Bill;
 use App\Models\House;
 use App\Models\Storefront;
 use App\Models\Vehicle;
@@ -94,14 +93,73 @@ class ChargeSubject
     }
 
     /**
+     * @return class-string<Model>|null
+     */
+    public static function modelClass(string $type): ?string
+    {
+        return match ($type) {
+            self::HOUSE => House::class,
+            self::VEHICLE => Vehicle::class,
+            self::STOREFRONT => Storefront::class,
+            default => null,
+        };
+    }
+
+    /**
+     * 房屋和车位用 valid_until，门面房沿用已有的 paid_until。
+     */
+    public static function validityAttribute(string $type): string
+    {
+        return $type === self::STOREFRONT ? 'paid_until' : 'valid_until';
+    }
+
+    public static function readValidity(?Model $subject): ?string
+    {
+        if ($subject === null) {
+            return null;
+        }
+
+        $value = $subject->getAttribute(self::validityAttribute($subject->getMorphClass()));
+
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if ($value instanceof \DateTimeInterface) {
+            return $value->format('Y-m-d');
+        }
+
+        return \Carbon\Carbon::parse((string) $value)->toDateString();
+    }
+
+    /**
+     * 有效期早于今天的天数。没有有效期返回 null，当天或之后返回 0。
+     */
+    public static function overdueDays(?string $validUntil, string $today): ?int
+    {
+        if ($validUntil === null || $validUntil === '') {
+            return null;
+        }
+
+        if ($validUntil >= $today) {
+            return 0;
+        }
+
+        $from = \Carbon\Carbon::parse($validUntil)->startOfDay();
+        $to = \Carbon\Carbon::parse($today)->startOfDay();
+
+        return (int) abs($from->diffInDays($to));
+    }
+
+    /**
      * @return array{subject_type: string, subject_label: string, name: string}
      */
-    public static function summary(Bill $bill): array
+    public static function summary(string $type, ?Model $subject): array
     {
-        $described = self::describe((string) $bill->subject_type, $bill->subject);
+        $described = self::describe($type, $subject);
 
         return [
-            'subject_type' => (string) $bill->subject_type,
+            'subject_type' => $type,
             'subject_label' => $described['code'],
             'name' => $described['name'],
         ];

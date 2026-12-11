@@ -7,10 +7,6 @@
     <header class="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-bold tracking-tight text-gray-950">收费标准</h1>
         <div class="flex flex-wrap items-center gap-3">
-            <label class="fi-label">账单月份
-                <input class="fi-input" id="fee-month" type="month" value="{{ now()->format('Y-m') }}">
-            </label>
-            <button class="fi-btn fi-btn-primary hidden" data-perm="fee_standards.create" type="button" id="fee-generate">生成待缴费订单</button>
             <a class="fi-btn fi-btn-primary hidden" data-perm="fee_standards.create" href="/admin/fee-standards/create">新增标准</a>
         </div>
     </header>

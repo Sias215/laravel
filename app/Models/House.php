@@ -19,6 +19,7 @@ CREATE TABLE `houses` (
   `owner_phone` varchar(255) DEFAULT NULL COMMENT '联系方式，多个用英文逗号分隔',
   `id_card` varchar(30) DEFAULT NULL COMMENT '身份证',
   `move_in_date` date DEFAULT NULL COMMENT '入伙日期',
+  `valid_until` date DEFAULT NULL COMMENT '有效期',
   `electric_meter` decimal(10,2) DEFAULT NULL COMMENT '电表底数',
   `water_meter` decimal(10,2) DEFAULT NULL COMMENT '水表底数',
   `house_type` varchar(30) NOT NULL DEFAULT '' COMMENT '户型',
@@ -33,6 +34,7 @@ CREATE TABLE `houses` (
   KEY `houses_room_code_index` (`room_code`),
   KEY `houses_owner_name_index` (`owner_name`),
   KEY `houses_status_index` (`status`),
+  KEY `houses_status_valid_until_index` (`status`, `valid_until`),
   CONSTRAINT `houses_building_id_foreign` FOREIGN KEY (`building_id`) REFERENCES `buildings` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='房屋';
 */
@@ -56,6 +58,7 @@ class House extends Model
         'owner_phone',
         'id_card',
         'move_in_date',
+        'valid_until',
         'electric_meter',
         'water_meter',
         'house_type',
@@ -74,6 +77,7 @@ class House extends Model
             'floor' => 'integer',
             'area' => 'decimal:2',
             'move_in_date' => 'date:Y-m-d',
+            'valid_until' => 'date:Y-m-d',
             'electric_meter' => 'decimal:2',
             'water_meter' => 'decimal:2',
             'status' => 'integer',

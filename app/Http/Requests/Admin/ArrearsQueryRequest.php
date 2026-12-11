@@ -22,8 +22,6 @@ class ArrearsQueryRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'year' => ['nullable', 'integer', 'min:2000', 'max:2100', 'required_with:month'],
-            'month' => ['nullable', 'integer', 'min:1', 'max:12'],
             'building_id' => ['nullable', 'integer', 'exists:buildings,id'],
             'type' => ['nullable', 'string', Rule::in([
                 FeeStandard::TYPE_HOUSE,
@@ -37,15 +35,13 @@ class ArrearsQueryRequest extends FormRequest
     }
 
     /**
-     * 未传 unpaid_only 时，欠费查询默认只看未缴费账单。
+     * 未传 unpaid_only 时，默认只看有效期已过或未设置的对象。
      *
-     * @return array{year: int|null, month: int|null, building_id: int|null, type: string|null, unpaid_only: bool}
+     * @return array{building_id: int|null, type: string|null, unpaid_only: bool}
      */
     public function filters(): array
     {
         return [
-            'year' => $this->filled('year') ? $this->integer('year') : null,
-            'month' => $this->filled('month') ? $this->integer('month') : null,
             'building_id' => $this->filled('building_id') ? $this->integer('building_id') : null,
             'type' => $this->filled('type') ? (string) $this->input('type') : null,
             'unpaid_only' => $this->exists('unpaid_only') ? $this->boolean('unpaid_only') : true,
@@ -58,11 +54,6 @@ class ArrearsQueryRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'year.required_with' => '按月份筛选时请同时传入年份',
-            'year.integer' => '年份必须是整数',
-            'month.integer' => '月份必须是整数',
-            'month.min' => '月份必须在 1 到 12 之间',
-            'month.max' => '月份必须在 1 到 12 之间',
             'building_id.exists' => '楼栋不存在',
             'type.in' => '类型只能是房屋、车辆或门面房',
             'unpaid_only.boolean' => '仅显示未缴费只能是是或否',

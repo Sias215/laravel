@@ -13,6 +13,10 @@ CREATE TABLE `payments` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '主键',
   `subject_type` varchar(20) NOT NULL COMMENT '对象：house房屋 vehicle车辆 storefront门面房',
   `subject_id` bigint unsigned NOT NULL COMMENT '对象主键',
+  `fee_standard_id` bigint unsigned DEFAULT NULL COMMENT '收费标准',
+  `previous_valid_until` date DEFAULT NULL COMMENT '缴费前有效期',
+  `valid_until` date DEFAULT NULL COMMENT '缴费后有效期',
+  `period_start` date DEFAULT NULL COMMENT '收费开始',
   `admin_id` bigint unsigned DEFAULT NULL COMMENT '经办人',
   `amount` decimal(12,2) NOT NULL COMMENT '实收金额',
   `payment_method` varchar(20) NOT NULL COMMENT '支付方式：cash现金 wechat微信 alipay支付宝 bank银行转账 other其他 cs_wechat客服微信 card刷卡 corporate公户',
@@ -26,6 +30,7 @@ CREATE TABLE `payments` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `payments_receipt_no_unique` (`receipt_no`),
   KEY `payments_subject_index` (`subject_type`, `subject_id`),
+  KEY `payments_fee_standard_id_foreign` (`fee_standard_id`),
   KEY `payments_admin_id_index` (`admin_id`),
   KEY `payments_paid_at_index` (`paid_at`),
   KEY `payments_status_index` (`status`)
@@ -75,6 +80,10 @@ class Payment extends Model
     protected $fillable = [
         'subject_type',
         'subject_id',
+        'fee_standard_id',
+        'previous_valid_until',
+        'valid_until',
+        'period_start',
         'admin_id',
         'amount',
         'payment_method',
@@ -106,6 +115,10 @@ class Payment extends Model
     {
         return [
             'subject_id' => 'integer',
+            'fee_standard_id' => 'integer',
+            'previous_valid_until' => 'date:Y-m-d',
+            'valid_until' => 'date:Y-m-d',
+            'period_start' => 'date:Y-m-d',
             'admin_id' => 'integer',
             'amount' => 'decimal:2',
             'paid_at' => 'datetime',
@@ -133,6 +146,11 @@ class Payment extends Model
     public function subject(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    public function feeStandard(): BelongsTo
+    {
+        return $this->belongsTo(FeeStandard::class);
     }
 
     public function admin(): BelongsTo

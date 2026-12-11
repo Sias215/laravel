@@ -125,6 +125,7 @@ class HouseImporter
         $optional = [
             'storage_room_no' => '储藏室号',
             'parking_space_no' => '车位号',
+            'valid_until' => '有效期',
         ];
         $columns = ['units' => []];
 
@@ -228,6 +229,10 @@ class HouseImporter
 
         if (array_key_exists('parking_space_no', $columns)) {
             $attributes['parking_space_no'] = $this->limited($this->text($line, $columns['parking_space_no']), 50, '车位号');
+        }
+
+        if (array_key_exists('valid_until', $columns)) {
+            $attributes['valid_until'] = $this->date($sheet, $rowNumber, $columns['valid_until'], $line);
         }
 
         $house = House::query()

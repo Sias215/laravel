@@ -6,7 +6,7 @@
 @section('content')
     <header class="mb-6">
         <h1 class="text-2xl font-bold tracking-tight text-gray-950">缴费</h1>
-        <p class="mt-1 text-sm text-gray-500">先选择房屋、门面房或车位，再勾选未缴费订单。应收金额按所选收费时段自动计算，实收金额可改，确认后可预览收据并在这台电脑上打印。</p>
+        <p class="mt-1 text-sm text-gray-500">先选择房屋、门面房或车位。应收金额按收费时段和收费标准计算，确认后把有效期延长到收费结束日，并可预览收据。</p>
     </header>
     <div class="fi-notice-ok" id="notice" style="display:none"></div>
     <div class="grid items-start gap-6 xl:grid-cols-2">
@@ -45,7 +45,7 @@
         <section class="fi-section">
             <div class="fi-section-header"><h2>未缴费订单</h2></div>
             <form id="pay-form" class="grid gap-6 p-6">
-                <div class="grid gap-2" id="unpaid-bills"><p class="text-sm text-gray-500">先搜索并选择一个缴费对象。</p></div>
+                <div class="grid gap-3" id="unpaid-bills"><p class="text-sm text-gray-500">先搜索并选择一个缴费对象。</p></div>
                 <div class="grid gap-6 border-t border-gray-200 pt-6 sm:grid-cols-2">
                     <label class="fi-label">应收金额<input class="fi-input" id="pay-payable" type="text" readonly></label>
                     <label class="fi-label">实收金额<input class="fi-input" id="pay-amount" type="number" min="0.01" step="0.01"></label>

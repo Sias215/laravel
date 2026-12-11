@@ -4,238 +4,164 @@ namespace App\Services;
 
 use App\Exceptions\PaymentException;
 use App\Models\Admin;
-use App\Models\Bill;
 use App\Models\FeeStandard;
 use App\Models\Payment;
+use App\Support\ChargeSubject;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
 class PaymentService
 {
-    public function __construct(private readonly ReceiptService $receipts) {}
+    public function __construct(
+        private readonly ReceiptService $receipts,
+        private readonly PeriodCharge $charges,
+    ) {}
 
     /**
-     * 一次缴纳同一对象的多张未缴账单，并只生成一条有效缴费记录。
-     * 实收金额默认等于应收合计，也可以手动改成其他金额。成功后生成 PDF 收据。
-     *
-     * @param  list<int>  $billIds
+     * 缴纳一个房屋、车位或门面房。缴费后有效期写成收费结束日，并记下缴费前的有效期，删除时能退回去。
      */
-    public function pay(array $billIds, string $amount, string $method, ?string $remark, ?Admin $admin, ?string $periodStart = null, ?string $periodEnd = null): Payment
-    {
+    public function pay(
+        string $subjectType,
+        int $subjectId,
+        int $feeStandardId,
+        string $amount,
+        string $method,
+        ?string $remark,
+        ?Admin $admin,
+        string $periodStart,
+        string $periodEnd,
+    ): Payment {
         $amount = $this->money($amount);
+        $periodStart = Carbon::parse($periodStart, 'Asia/Shanghai')->toDateString();
+        $periodEnd = Carbon::parse($periodEnd, 'Asia/Shanghai')->toDateString();
 
-        return DB::transaction(function () use ($billIds, $amount, $method, $remark, $admin, $periodStart, $periodEnd) {
-            $bills = Bill::query()->whereIn('id', $billIds)->lockForUpdate()->get()->sortBy('id')->values();
+        if ($periodEnd < $periodStart) {
+            throw new PaymentException('收费结束不能早于收费开始');
+        }
 
-            if ($bills->count() !== count(array_unique($billIds))) {
-                throw new PaymentException('账单不存在');
+        return DB::transaction(function () use ($subjectType, $subjectId, $feeStandardId, $amount, $method, $remark, $admin, $periodStart, $periodEnd) {
+            $subject = $this->lockSubject($subjectType, $subjectId);
+            $standard = FeeStandard::query()->whereKey($feeStandardId)->lockForUpdate()->first();
+
+            if ($standard === null) {
+                throw new PaymentException('收费标准不存在');
             }
 
-            if ($bills->contains(fn (Bill $bill) => $bill->status !== Bill::STATUS_UNPAID)) {
-                throw new PaymentException('只能缴纳未缴费账单');
+            if ($standard->type !== $subjectType) {
+                throw new PaymentException('收费标准和缴费对象类型不一致');
             }
 
-            $subjects = $bills->map(fn (Bill $bill) => $bill->subject_type.':'.$bill->subject_id)->unique();
-
-            if ($subjects->count() !== 1) {
-                throw new PaymentException($this->sameSubjectMessage((string) $bills->first()->subject_type));
+            if ((int) $standard->status !== 1) {
+                throw new PaymentException('收费标准已停用');
             }
 
-            $shares = $this->allocate($bills->pluck('amount')->all(), $amount);
-            $paidAt = now();
+            $this->charges->forPeriod($standard, $this->area($subject), Carbon::parse($periodStart), Carbon::parse($periodEnd));
+
+            $column = ChargeSubject::validityAttribute($subjectType);
+            $previous = ChargeSubject::readValidity($subject);
+
+            if ($previous !== null && $periodEnd <= $previous) {
+                throw new PaymentException('缴费后有效期必须晚于当前有效期');
+            }
+
+            $subject->update([$column => $periodEnd]);
+
             $payment = Payment::query()->create([
-                'subject_type' => $bills->first()->subject_type,
-                'subject_id' => $bills->first()->subject_id,
+                'subject_type' => $subjectType,
+                'subject_id' => $subjectId,
+                'fee_standard_id' => $standard->id,
+                'previous_valid_until' => $previous,
+                'valid_until' => $periodEnd,
+                'period_start' => $periodStart,
                 'admin_id' => $admin?->id,
                 'amount' => $amount,
                 'payment_method' => $method,
-                'paid_at' => $paidAt,
+                'paid_at' => now(),
                 'remark' => $remark,
                 'status' => Payment::STATUS_VALID,
             ]);
 
-            $pivot = [];
+            $this->receipts->store($payment);
 
-            foreach ($bills as $index => $bill) {
-                $share = $shares[$index];
-                $bill->update([
-                    'status' => Bill::STATUS_PAID,
-                    'paid_at' => $paidAt,
-                    'paid_amount' => $share,
-                ]);
-                $pivot[$bill->id] = ['amount' => $share];
-            }
-
-            $this->releaseVoidedBills($bills->modelKeys());
-            $payment->bills()->attach($pivot);
-            $this->receipts->store($payment, $periodStart, $periodEnd);
-
-            return $payment->fresh()->load('bills:id,subject_type,subject_id,fee_standard_id,year,month,amount,status,paid_at,paid_amount');
+            return $payment->fresh()->load('feeStandard:id,name,type,charge_method,unit_price,fixed_amount');
         });
     }
 
     /**
-     * 删除已缴费订单：本次有效缴费改为无效，关联账单全部回到未缴费。
+     * 删除最近一条有效缴费，并把有效期退回这条记录里的缴费前日期。
+     * 当前有效期如果已经被人改过，或者后面还有更新的缴费，就不退。
      */
-    public function void(Bill $bill): void
+    public function void(Payment $payment): void
     {
-        DB::transaction(function () use ($bill) {
-            $locked = Bill::query()->whereKey($bill->id)->lockForUpdate()->first();
+        DB::transaction(function () use ($payment): void {
+            $locked = Payment::query()->whereKey($payment->id)->lockForUpdate()->first();
 
             if ($locked === null) {
-                throw new PaymentException('账单不存在');
+                throw new PaymentException('缴费记录不存在');
             }
 
-            if (! in_array($locked->status, [Bill::STATUS_PAID, Bill::STATUS_PARTIAL], true)) {
-                throw new PaymentException('只能删除已缴费订单');
+            if ((int) $locked->status !== Payment::STATUS_VALID) {
+                throw new PaymentException('只能删除有效的缴费记录');
             }
 
-            $paymentIds = $locked->payments()
-                ->where('payments.status', Payment::STATUS_VALID)
-                ->pluck('payments.id');
-
-            if ($paymentIds->isEmpty()) {
-                throw new PaymentException('没有有效的缴费记录');
+            if ($locked->valid_until === null) {
+                throw new PaymentException('这条缴费没有有效期，不能回退');
             }
 
-            $payments = Payment::query()->whereIn('id', $paymentIds)->lockForUpdate()->get();
-            $billIds = DB::table('bill_payment')->whereIn('payment_id', $paymentIds)->pluck('bill_id')->unique();
-            $bills = Bill::query()->whereIn('id', $billIds)->lockForUpdate()->get();
+            $subject = $this->lockSubject((string) $locked->subject_type, (int) $locked->subject_id);
+            $latestId = Payment::query()
+                ->where('subject_type', $locked->subject_type)
+                ->where('subject_id', $locked->subject_id)
+                ->where('status', Payment::STATUS_VALID)
+                ->orderByDesc('id')
+                ->lockForUpdate()
+                ->value('id');
 
-            foreach ($bills as $item) {
-                $item->update([
-                    'status' => Bill::STATUS_UNPAID,
-                    'paid_at' => null,
-                    'paid_amount' => 0,
-                ]);
+            if ((int) $latestId !== (int) $locked->id) {
+                throw new PaymentException('只能删除该对象最近一条缴费');
             }
 
-            foreach ($payments as $payment) {
-                $payment->update(['status' => Payment::STATUS_INVALID]);
+            $current = ChargeSubject::readValidity($subject);
+            $restored = $locked->valid_until->toDateString();
+
+            if ($current !== $restored) {
+                throw new PaymentException('有效期已变动，不能回退');
             }
 
-            DB::table('bill_payment')->whereIn('payment_id', $paymentIds)->delete();
+            $column = ChargeSubject::validityAttribute((string) $locked->subject_type);
+            $previous = $locked->previous_valid_until?->toDateString();
+            $subject->update([$column => $previous]);
+            $locked->update(['status' => Payment::STATUS_INVALID]);
         });
     }
 
-    /**
-     * 已作废缴费如果还占着账单，bill_payment 的账单唯一约束会让再次缴费插不进去。
-     *
-     * @param  list<int>  $billIds
-     */
-    private function releaseVoidedBills(array $billIds): void
+    private function lockSubject(string $type, int $id): Model
     {
-        if ($billIds === []) {
-            return;
+        $class = ChargeSubject::modelClass($type);
+
+        if ($class === null) {
+            throw new PaymentException('类型只能是房屋、车辆或门面房');
         }
 
-        $paymentIds = DB::table('bill_payment')
-            ->whereIn('bill_id', $billIds)
-            ->pluck('payment_id');
+        $subject = $class::query()->whereKey($id)->lockForUpdate()->first();
 
-        if ($paymentIds->isEmpty()) {
-            return;
+        if ($subject === null) {
+            throw new PaymentException('缴费对象不存在');
         }
 
-        $voidedIds = Payment::query()
-            ->whereIn('id', $paymentIds)
-            ->where('status', Payment::STATUS_INVALID)
-            ->pluck('id');
-
-        if ($voidedIds->isEmpty()) {
-            return;
-        }
-
-        DB::table('bill_payment')
-            ->whereIn('bill_id', $billIds)
-            ->whereIn('payment_id', $voidedIds)
-            ->delete();
+        return $subject;
     }
 
-    private function sameSubjectMessage(string $type): string
+    private function area(Model $subject): ?string
     {
-        return match ($type) {
-            FeeStandard::TYPE_VEHICLE => '请选择同一车位的账单',
-            FeeStandard::TYPE_STOREFRONT => '请选择同一门面房的账单',
-            default => '请选择同一房屋的账单',
-        };
-    }
+        $area = $subject->getAttribute('area');
 
-    /**
-     * @param  list<mixed>  $amounts
-     */
-    private function sum(array $amounts): string
-    {
-        $total = '0.00';
-
-        foreach ($amounts as $amount) {
-            $total = function_exists('bcadd')
-                ? bcadd($total, $this->money((string) $amount), 2)
-                : $this->money((string) (((float) $total) + ((float) $amount)));
-        }
-
-        return $total;
-    }
-
-    /**
-     * 按应收占比把实收拆到每张账单，最后一张吃掉余数，保证合计等于实收。
-     *
-     * @param  list<mixed>  $amounts
-     * @return list<string>
-     */
-    private function allocate(array $amounts, string $received): array
-    {
-        $count = count($amounts);
-
-        if ($count === 0) {
-            return [];
-        }
-
-        $billCents = array_map(fn ($amount) => $this->toCents($this->money((string) $amount)), $amounts);
-        $payableCents = array_sum($billCents);
-        $receivedCents = $this->toCents($received);
-
-        if ($payableCents === 0 || $payableCents === $receivedCents) {
-            return array_map(fn ($amount) => $this->money((string) $amount), $amounts);
-        }
-
-        $shares = [];
-        $used = 0;
-
-        foreach ($billCents as $index => $cents) {
-            if ($index === $count - 1) {
-                $share = $receivedCents - $used;
-            } else {
-                $share = intdiv($receivedCents * $cents, $payableCents);
-                $used += $share;
-            }
-
-            $shares[] = $this->fromCents($share);
-        }
-
-        return $shares;
-    }
-
-    private function toCents(string $amount): int
-    {
-        $money = $this->money($amount);
-
-        if (function_exists('bcmul')) {
-            return (int) bcmul($money, '100', 0);
-        }
-
-        return (int) round((float) $money * 100);
-    }
-
-    private function fromCents(int $cents): string
-    {
-        $sign = $cents < 0 ? '-' : '';
-        $cents = abs($cents);
-
-        return $sign.intdiv($cents, 100).'.'.str_pad((string) ($cents % 100), 2, '0', STR_PAD_LEFT);
+        return $area === null || $area === '' ? null : (string) $area;
     }
 
     private function money(string $value): string
     {
         return number_format((float) $value, 2, '.', '');
     }
-}
+};

@@ -2,52 +2,31 @@
 
 namespace App\Services;
 
-use App\Models\Bill;
+use App\Exceptions\PaymentException;
 use App\Models\FeeStandard;
 use Carbon\Carbon;
-use Illuminate\Support\Collection;
 
 class PeriodCharge
 {
     /**
-     * 按收费时段折算应收。按面积计费时用面积乘单价的精确月金额，
-     * 整段时段加总后再四舍五入到分，避免逐月舍入把误差叠上去。
-     * 不满整月按天数占当月天数的比例计算。没有选中账单的月份沿用最近一张账单。
-     *
-     * @param  Collection<int, Bill>  $bills
+     * 按收费时段折算应收。整段加总后再四舍五入到分。
+     * 不满整月按天数占当月天数的比例计算。
      */
-    public function forBills(Collection $bills, Carbon $start, Carbon $end): string
+    public function forPeriod(FeeStandard $standard, ?string $area, Carbon $start, Carbon $end): string
     {
         $start = $start->copy()->startOfDay();
         $end = $end->copy()->startOfDay();
 
-        if ($bills->isEmpty() || $end->lt($start)) {
+        if ($end->lt($start)) {
             return '0.00';
         }
 
-        Bill::query()->getModel()->newCollection($bills->all())->loadMissing('feeStandard');
-        $total = '0.00';
+        $monthly = $this->exactMonthly($standard, $area);
 
-        foreach ($bills->groupBy('fee_standard_id') as $group) {
-            $total = $this->add($total, $this->forStandard($group, $start, $end));
+        if ($monthly === null) {
+            throw new PaymentException($this->missingPriceMessage($standard));
         }
 
-        return $total;
-    }
-
-    /**
-     * @param  Collection<int, Bill>  $group
-     */
-    private function forStandard(Collection $group, Carbon $start, Carbon $end): string
-    {
-        $sorted = $group->sortBy([['year', 'asc'], ['month', 'asc'], ['id', 'asc']])->values();
-        $byMonth = [];
-
-        foreach ($sorted as $bill) {
-            $byMonth[sprintf('%04d-%02d', $bill->year, $bill->month)] = $bill;
-        }
-
-        $fallback = $sorted->last();
         $cursor = $start->copy()->startOfMonth();
         $lastMonth = $end->copy()->startOfMonth();
         $exact = '0';
@@ -59,8 +38,6 @@ class PeriodCharge
             $overlapEnd = $end->lessThan($monthEnd) ? $end->copy() : $monthEnd;
             $days = (int) $overlapStart->diffInDays($overlapEnd) + 1;
             $daysInMonth = $monthStart->daysInMonth;
-            $bill = $byMonth[$cursor->format('Y-m')] ?? $fallback;
-            $monthly = $this->exactMonthly($bill);
             $share = bcdiv(bcmul($monthly, (string) $days, 8), (string) $daysInMonth, 8);
             $exact = bcadd($exact, $share, 8);
             $cursor->addMonth();
@@ -70,22 +47,43 @@ class PeriodCharge
     }
 
     /**
-     * 按面积计费用面积乘单价，保留足够小数。其他计费方式用账单上的月金额。
+     * 一整月的应收。缺少面积或单价时返回 null，调用方自行跳过。
      */
-    private function exactMonthly(Bill $bill): string
+    public function fullMonth(FeeStandard $standard, ?string $area): ?string
     {
-        $standard = $bill->feeStandard;
+        $monthly = $this->exactMonthly($standard, $area);
 
-        if ($standard?->charge_method === FeeStandard::CHARGE_AREA && $bill->area !== null && $standard->unit_price !== null) {
-            return bcmul((string) $bill->area, (string) $standard->unit_price, 8);
-        }
-
-        return bcadd((string) $bill->amount, '0', 8);
+        return $monthly === null ? null : $this->roundMoney($monthly);
     }
 
-    private function add(string $left, string $right): string
+    private function exactMonthly(FeeStandard $standard, ?string $area): ?string
     {
-        return bcadd($left, $right, 2);
+        if ($standard->charge_method === FeeStandard::CHARGE_AREA) {
+            if ($area === null || $area === '' || $standard->unit_price === null) {
+                return null;
+            }
+
+            return bcmul($area, (string) $standard->unit_price, 8);
+        }
+
+        if ($standard->charge_method === FeeStandard::CHARGE_FIXED) {
+            if ($standard->fixed_amount === null) {
+                return null;
+            }
+
+            return bcadd((string) $standard->fixed_amount, '0', 8);
+        }
+
+        return null;
+    }
+
+    private function missingPriceMessage(FeeStandard $standard): string
+    {
+        if ($standard->charge_method === FeeStandard::CHARGE_AREA) {
+            return '缺少计费面积或单价';
+        }
+
+        return '收费标准缺少固定金额';
     }
 
     /**
@@ -99,4 +97,4 @@ class PeriodCharge
 
         return ($negative ? '-' : '').$rounded;
     }
-}
+};

@@ -28,7 +28,7 @@
         </a>
         <a class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-600/40" href="/admin/fee-standards">
             <strong class="block text-base font-semibold text-gray-950">收费标准</strong>
-            <span class="mt-2 block text-sm leading-6 text-gray-500">按房屋、车辆、门面房设置单价。在列表里按月份生成待缴费订单。</span>
+            <span class="mt-2 block text-sm leading-6 text-gray-500">按房屋、车辆、门面房设置单价。缴费后按收费结束日延长有效期。</span>
         </a>
         <a class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-600/40" href="/admin/payment-orders">
             <strong class="block text-base font-semibold text-gray-950">缴费列表</strong>
@@ -36,7 +36,7 @@
         </a>
         <a class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-600/40" href="/admin/payments">
             <strong class="block text-base font-semibold text-gray-950">缴费</strong>
-            <span class="mt-2 block text-sm leading-6 text-gray-500">按房屋、门面房或车位选择未缴费订单并开具收据。</span>
+            <span class="mt-2 block text-sm leading-6 text-gray-500">按房屋、门面房或车位选择收费时段，确认后延长有效期并开具收据。</span>
         </a>
         <a class="rounded-xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 transition hover:ring-primary-600/40" href="/admin/arrears">
             <strong class="block text-base font-semibold text-gray-950">欠费查询</strong>

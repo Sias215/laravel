@@ -12,8 +12,6 @@
         <div class="fi-section-header">
             <h2>筛选</h2>
             <div class="flex flex-wrap items-center gap-3">
-                <input class="fi-input w-full sm:w-24" id="arrears-year" type="number" min="2000" max="2100" placeholder="年份" value="{{ now()->year }}">
-                <input class="fi-input w-full sm:w-20" id="arrears-month" type="number" min="1" max="12" placeholder="月份">
                 <select class="fi-input" id="arrears-building" data-building-options data-placeholder="全部楼栋"></select>
                 <select class="fi-input" id="arrears-type">
                     <option value="">全部类型</option>
@@ -29,7 +27,7 @@
         <div class="fi-ta overflow-x-auto">
             <table class="w-full divide-y divide-gray-200 text-start" id="arrears-table">
                 <thead class="bg-gray-50">
-                    <tr><th>对象</th><th>名称</th><th>费用</th><th>应收</th><th>最晚缴费日</th><th>逾期天数</th></tr>
+                    <tr><th>对象</th><th>名称</th><th>费用</th><th>应收</th><th>有效期</th><th>逾期天数</th></tr>
                 </thead>
                 <tbody class="divide-y divide-gray-200"></tbody>
             </table>

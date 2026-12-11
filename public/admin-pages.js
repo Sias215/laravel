@@ -192,7 +192,7 @@
         ['area', 'electric_meter', 'water_meter'].forEach((key) => {
             body[key] = body[key] === '' ? null : Number(body[key]);
         });
-        ['community_code', 'room_code', 'owner_name', 'owner_phone', 'id_card', 'move_in_date', 'house_type', 'storage_room_no', 'parking_space_no'].forEach((key) => {
+        ['community_code', 'room_code', 'owner_name', 'owner_phone', 'id_card', 'move_in_date', 'valid_until', 'house_type', 'storage_room_no', 'parking_space_no'].forEach((key) => {
             if (body[key] === '') body[key] = null;
         });
         const id = body.id || '';
@@ -257,12 +257,13 @@
                     <td>${textOrDash(item.storage_room_no)}</td>
                     <td>${textOrDash(item.parking_space_no)}</td>
                     <td>${textOrDash(item.move_in_date)}</td>
+                    <td>${textOrDash(item.valid_until)}</td>
                     <td>${textOrDash(item.electric_meter)}</td>
                     <td>${textOrDash(item.water_meter)}</td>
                     <td>${statusText(item.status)}</td>
                     <td>${actions('data-edit-house', item.id, 'data-delete-house', item.id, 'houses')}</td>
                 </tr>
-            `).join('') || emptyRow(15, '还没有房屋');
+            `).join('') || emptyRow(16, '还没有房屋');
             table.querySelectorAll('[data-edit-house]').forEach((button) => {
                 button.addEventListener('click', () => {
                     const item = payload.data.list.find((row) => String(row.id) === button.dataset.editHouse);
@@ -278,6 +279,7 @@
                     form.owner_phone.value = item.owner_phone || '';
                     form.id_card.value = item.id_card || '';
                     form.move_in_date.value = item.move_in_date || '';
+                    form.valid_until.value = item.valid_until || '';
                     form.electric_meter.value = item.electric_meter ?? '';
                     form.water_meter.value = item.water_meter ?? '';
                     form.house_type.value = item.house_type || '';
@@ -478,26 +480,6 @@
         });
 
         document.getElementById('fee-search').addEventListener('click', () => load(1));
-        document.getElementById('fee-generate').addEventListener('click', async () => {
-            const period = document.getElementById('fee-month').value;
-            if (!period) {
-                notify('请选择月份', true);
-                return;
-            }
-            if (!window.confirm('按 ' + period + ' 为全部启用的收费标准生成待缴费订单？已有订单不会覆盖。')) return;
-            try {
-                const payload = await request('/api/admin/fee-standards/generate', {
-                    method: 'POST',
-                    body: JSON.stringify({ period }),
-                });
-                const data = payload.data || {};
-                let message = '已生成 ' + (data.created || 0) + ' 条，已存在跳过 ' + (data.skipped || 0) + ' 条';
-                if (data.omitted) message += '，' + data.omitted + ' 间没有面积的门面房未生成';
-                notify(message);
-            } catch (error) {
-                notify(error.message, true);
-            }
-        });
         await load(1);
     }
 
@@ -539,16 +521,6 @@
             summaryMonth.value = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
         }
 
-        if (!ordersStart.value || !ordersEnd.value) {
-            const now = new Date();
-            const month = now.getMonth();
-            const start = new Date(now.getFullYear(), month, 1);
-            const end = new Date(now.getFullYear(), month + 1, 0);
-            const iso = (date) => date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
-            if (!ordersStart.value) ordersStart.value = iso(start);
-            if (!ordersEnd.value) ordersEnd.value = iso(end);
-        }
-
         async function loadSummary() {
             const params = new URLSearchParams();
             const period = summaryMonth.value;
@@ -571,6 +543,7 @@
             }
             if (data.fee_standard_id) summaryStandard.value = String(data.fee_standard_id);
             summaryMonth.value = data.year + '-' + String(data.month).padStart(2, '0');
+            document.getElementById('summary-cutoff').textContent = data.cutoff_date || '统计日';
             document.getElementById('summary-receivable').textContent = formatAmount(data.receivable_amount);
             document.getElementById('summary-received').textContent = formatAmount(data.received_amount);
             document.getElementById('summary-arrears').textContent = formatAmount(data.arrears_amount);
@@ -579,20 +552,22 @@
         function orderParams(pageNumber) {
             const start = ordersStart.value;
             const end = ordersEnd.value;
-            if (!start || !end) {
-                notify('请选择开始和结束日期', true);
+            if ((start && !end) || (!start && end)) {
+                notify('请同时选择开始和结束日期', true);
                 return null;
             }
-            if (end < start) {
+            if (start && end && end < start) {
                 notify('结束日期不能早于开始日期', true);
                 return null;
             }
             const params = new URLSearchParams({
                 status,
                 type: document.getElementById('orders-type').value,
-                start_date: start,
-                end_date: end,
             });
+            if (start && end) {
+                params.set('start_date', start);
+                params.set('end_date', end);
+            }
             if (pageNumber) {
                 params.set('per_page', '15');
                 params.set('page', String(pageNumber));
@@ -617,7 +592,7 @@
                     <td>${esc(item.subject_label || '—')}</td>
                     <td>${textOrDash(item.name)}</td>
                     <td>${esc(item.fee_name)}</td>
-                    <td>${esc(item.year)}-${String(item.month).padStart(2, '0')}</td>
+                    <td>${esc(item.validity_label || '—')}</td>
                     <td>${esc(item.amount)}</td>
                     <td>${esc(statusText[item.status] || item.status)}</td>
                     <td>${textOrDash(item.paid_at)}</td>
@@ -627,10 +602,10 @@
             }).join('') || emptyRow(9, status === 'paid' ? '还没有已缴费订单' : '还没有未缴费订单');
             table.querySelectorAll('[data-void-order]').forEach((button) => {
                 button.addEventListener('click', async () => {
-                    if (!window.confirm('删除后这笔缴费会变为无效，同一次缴纳的账单都会回到未缴费。确定删除？')) return;
+                    if (!window.confirm('删除后这笔缴费会变为无效，有效期会退回缴费前。只能删除该对象最近一条。确定删除？')) return;
                     try {
                         await request('/api/admin/payment-orders/' + button.dataset.voidOrder, { method: 'DELETE' });
-                        notify('已改为未缴费');
+                        notify('已恢复原有效期');
                         await Promise.all([load(page), loadSummary()]);
                     } catch (error) {
                         notify(error.message, true);
@@ -675,6 +650,7 @@
             vehicle: document.getElementById('pay-filters-vehicle'),
         };
         let subjectId = null;
+        let subjectValidUntil = null;
         let receiptUrl = '';
         let receiptName = '';
         let pdfJsPromise = null;
@@ -805,26 +781,26 @@
             return String(value).padStart(2, '0');
         }
 
-        function resetPeriod() {
-            periodTouched = false;
-            periodStart.value = periodStart.dataset.default || '';
-            periodEnd.value = periodEnd.dataset.default || '';
+        function isoDate(date) {
+            return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
         }
 
-        function syncPeriod() {
-            if (periodTouched) return;
-            const checked = [...billsBox.querySelectorAll('input:checked')];
-            const points = checked.map((input) => ({
-                year: Number(input.dataset.year),
-                month: Number(input.dataset.month),
-            })).filter((item) => item.year && item.month);
-            if (!points.length) return;
-            points.sort((left, right) => left.year - right.year || left.month - right.month);
-            const first = points[0];
-            const last = points[points.length - 1];
-            const endDay = new Date(last.year, last.month, 0).getDate();
-            periodStart.value = `${first.year}-${pad(first.month)}-01`;
-            periodEnd.value = `${last.year}-${pad(last.month)}-${pad(endDay)}`;
+        function resetPeriod(validUntil) {
+            periodTouched = false;
+            subjectValidUntil = validUntil || null;
+            let start = periodStart.dataset.default || '';
+            if (validUntil) {
+                const next = new Date(`${validUntil}T00:00:00`);
+                next.setDate(next.getDate() + 1);
+                start = isoDate(next);
+            }
+            periodStart.value = start;
+            if (start) {
+                const [year, month] = start.split('-').map(Number);
+                periodEnd.value = isoDate(new Date(year, month, 0));
+            } else {
+                periodEnd.value = periodEnd.dataset.default || '';
+            }
         }
 
         function showFilters() {
@@ -834,13 +810,15 @@
             results.innerHTML = '';
             billsBox.innerHTML = '<p class="text-sm text-gray-500">先搜索并选择一个缴费对象。</p>';
             subjectId = null;
+            subjectValidUntil = null;
             payable.value = '';
             amount.value = '';
-            resetPeriod();
+            resetPeriod(null);
         }
 
-        function checkedBillIds() {
-            return [...billsBox.querySelectorAll('input:checked')].map((input) => input.value);
+        function selectedStandard() {
+            const select = document.getElementById('pay-standard');
+            return select ? select.value : '';
         }
 
         function scheduleQuote() {
@@ -848,20 +826,23 @@
         }
 
         async function updateQuote() {
-            syncPeriod();
-            const ids = checkedBillIds();
+            const standardId = selectedStandard();
             const seq = ++quoteSeq;
-            if (!ids.length || !periodStart.value || !periodEnd.value || periodStart.value > periodEnd.value) {
+            if (!subjectId || !standardId || !periodStart.value || !periodEnd.value || periodStart.value > periodEnd.value) {
                 if (seq !== quoteSeq) return;
-                payable.value = ids.length ? payable.value : '0.00';
-                amount.value = ids.length ? amount.value : '0.00';
+                if (!subjectId || !standardId) {
+                    payable.value = '';
+                    amount.value = '';
+                }
                 return;
             }
             const params = new URLSearchParams({
+                type: currentType(),
+                subject_id: String(subjectId),
+                fee_standard_id: standardId,
                 period_start: periodStart.value,
                 period_end: periodEnd.value,
             });
-            ids.forEach((id) => params.append('bill_ids[]', id));
             const payload = await request('/api/admin/payment-orders/quote?' + params.toString());
             if (seq !== quoteSeq) return;
             payable.value = payload.data.amount;
@@ -874,17 +855,20 @@
 
         async function loadBills(id) {
             subjectId = id;
-            periodTouched = false;
             const payload = await request('/api/admin/payment-orders/unpaid?type=' + encodeURIComponent(currentType()) + '&subject_id=' + id);
-            const rows = payload.data.list || [];
-            const empty = { house: '这套房屋没有未缴费订单', storefront: '这间门面房没有未缴费订单', vehicle: '这个车位没有未缴费订单' };
-            billsBox.innerHTML = rows.map((item) => `
-                <label class="fi-check">
-                    <input type="checkbox" class="bill-check" value="${item.id}" data-amount="${esc(item.amount)}" data-year="${esc(item.year)}" data-month="${esc(item.month)}" checked>
-                    ${esc(item.year)}年${esc(item.month)}月 ${esc(item.fee_standard ? item.fee_standard.name : '')} · ${esc(item.amount)} 元 · 截止 ${esc(item.due_date)}
+            const data = payload.data;
+            const standards = data.standards || [];
+            const options = standards.map((item) => `<option value="${esc(item.id)}">${esc(item.name)}</option>`).join('');
+            const state = data.overdue ? '待缴费' : '未到期';
+            billsBox.innerHTML = `
+                <p class="text-sm text-gray-500">当前有效期：${data.valid_until ? esc(data.valid_until) : '未设置'}（${state}）</p>
+                <label class="fi-label">收费标准
+                    <select class="fi-input" id="pay-standard">${options || '<option value="">暂无收费标准</option>'}</select>
                 </label>
-            `).join('') || '<p class="text-sm text-gray-500">' + empty[currentType()] + '</p>';
-            billsBox.querySelectorAll('input').forEach((input) => input.addEventListener('change', refreshAmount));
+            `;
+            resetPeriod(data.valid_until);
+            const select = document.getElementById('pay-standard');
+            if (select) select.addEventListener('change', refreshAmount);
             refreshAmount();
         }
 
@@ -954,9 +938,13 @@
 
         document.getElementById('pay-form').addEventListener('submit', async (event) => {
             event.preventDefault();
-            const ids = [...billsBox.querySelectorAll('input:checked')].map((input) => Number(input.value));
-            if (!subjectId || !ids.length) {
-                notify('请先选择缴费对象和未缴费订单', true);
+            const standardId = selectedStandard();
+            if (!subjectId || !standardId) {
+                notify('请先选择缴费对象和收费标准', true);
+                return;
+            }
+            if (subjectValidUntil && periodEnd.value <= subjectValidUntil) {
+                notify('收费结束必须晚于当前有效期', true);
                 return;
             }
             if (!periodStart.value || !periodEnd.value) {
@@ -972,7 +960,9 @@
                 const payload = await request('/api/admin/payments', {
                     method: 'POST',
                     body: JSON.stringify({
-                        bill_ids: ids,
+                        type: currentType(),
+                        subject_id: subjectId,
+                        fee_standard_id: Number(standardId),
                         amount: Number(amount.value),
                         payment_method: document.getElementById('pay-method').value,
                         remark: document.getElementById('pay-remark').value.trim() || null,
@@ -1001,8 +991,6 @@
             return new URLSearchParams({
                 page: String(nextPage || page),
                 per_page: '10',
-                year: document.getElementById('arrears-year').value,
-                month: document.getElementById('arrears-month').value,
                 building_id: document.getElementById('arrears-building').value,
                 type: document.getElementById('arrears-type').value,
                 unpaid_only: document.getElementById('arrears-unpaid').checked ? '1' : '0',
@@ -1018,7 +1006,7 @@
                     <td>${esc(item.owner_name || '—')}</td>
                     <td>${esc(item.fee_name)}</td>
                     <td>${esc(item.amount)}</td>
-                    <td>${esc(item.due_date)}</td>
+                    <td>${textOrDash(item.valid_until)}</td>
                     <td>${esc(item.overdue_days)}</td>
                 </tr>
             `).join('') || emptyRow(6, '没有符合条件的记录');

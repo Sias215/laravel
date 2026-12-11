@@ -15,7 +15,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class PaymentController extends AdminController
 {
     /**
-     * 缴纳一张或多张未缴费账单。
+     * 缴纳一个房屋、车位或门面房，并把有效期延长到收费结束日。
      */
     public function store(StorePaymentRequest $request, PaymentService $payments): JsonResponse
     {
@@ -23,13 +23,15 @@ class PaymentController extends AdminController
 
         try {
             $payment = $payments->pay(
-                array_map('intval', $request->validated('bill_ids')),
+                (string) $request->validated('type'),
+                $request->integer('subject_id'),
+                $request->integer('fee_standard_id'),
                 (string) $request->validated('amount'),
                 (string) $request->validated('payment_method'),
                 $request->validated('remark'),
                 $admin instanceof Admin ? $admin : null,
-                $request->validated('period_start'),
-                $request->validated('period_end'),
+                (string) $request->validated('period_start'),
+                (string) $request->validated('period_end'),
             );
         } catch (PaymentException $exception) {
             return ApiResponse::error($exception->getMessage());

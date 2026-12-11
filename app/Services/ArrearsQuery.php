@@ -2,90 +2,167 @@
 
 namespace App\Services;
 
-use App\Models\Bill;
 use App\Models\FeeStandard;
 use App\Models\House;
+use App\Models\Storefront;
+use App\Models\Vehicle;
 use App\Support\ChargeSubject;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class ArrearsQuery
 {
+    public function __construct(private readonly PeriodCharge $charges) {}
+
     /**
-     * @param  array{year: int|null, month: int|null, building_id: int|null, type: string|null, unpaid_only: bool}  $filters
-     * @return Builder<Bill>
+     * @param  array{building_id: int|null, type: string|null, unpaid_only: bool}  $filters
      */
-    public function builder(array $filters): Builder
+    public function paginate(array $filters, int $perPage): LengthAwarePaginator
     {
-        $query = Bill::query()
-            ->with(['feeStandard'])
-            ->with(['subject' => function (MorphTo $morphTo) {
-                $morphTo->morphWith([
-                    House::class => ['building'],
-                ]);
-            }])
-            ->orderBy('due_date')
-            ->orderBy('id');
+        $page = $this->base($filters)->paginate($perPage);
+        $page->setCollection($this->presentMany($page->getCollection()));
 
-        if ($filters['year'] !== null) {
-            $query->where('year', $filters['year']);
-        }
+        return $page;
+    }
 
-        if ($filters['month'] !== null) {
-            $query->where('month', $filters['month']);
-        }
+    /**
+     * @param  array{building_id: int|null, type: string|null, unpaid_only: bool}  $filters
+     * @return Collection<int, array{subject_type: string, subject_label: string, owner_name: string, fee_name: string, amount: string, valid_until: ?string, overdue_days: ?int}>
+     */
+    public function rows(array $filters): Collection
+    {
+        return $this->presentMany($this->base($filters)->get());
+    }
+
+    /**
+     * @param  array{building_id: int|null, type: string|null, unpaid_only: bool}  $filters
+     */
+    private function base(array $filters): Builder
+    {
+        $types = $filters['type'] !== null
+            ? [$filters['type']]
+            : [FeeStandard::TYPE_HOUSE, FeeStandard::TYPE_VEHICLE, FeeStandard::TYPE_STOREFRONT];
 
         if ($filters['building_id'] !== null) {
-            $buildingId = $filters['building_id'];
-            $query->where('subject_type', FeeStandard::TYPE_HOUSE)
-                ->whereIn('subject_id', House::query()->where('building_id', $buildingId)->select('id'));
+            $types = [FeeStandard::TYPE_HOUSE];
         }
 
-        if ($filters['type'] !== null) {
-            $query->where('subject_type', $filters['type']);
+        $union = null;
+
+        foreach ($types as $type) {
+            $query = $this->typeQuery($type, $filters);
+            $union = $union === null ? $query : $union->unionAll($query);
+        }
+
+        return DB::query()
+            ->fromSub($union, 'due_subjects')
+            ->orderBy('valid_until')
+            ->orderBy('subject_type')
+            ->orderBy('subject_id');
+    }
+
+    /**
+     * @param  array{building_id: int|null, type: string|null, unpaid_only: bool}  $filters
+     */
+    private function typeQuery(string $type, array $filters): Builder
+    {
+        $column = ChargeSubject::validityAttribute($type);
+        $table = match ($type) {
+            FeeStandard::TYPE_VEHICLE => 'vehicles',
+            FeeStandard::TYPE_STOREFRONT => 'storefronts',
+            default => 'houses',
+        };
+        $query = DB::table($table)->selectRaw("'{$type}' as subject_type, id as subject_id, {$column} as valid_until");
+
+        if ($type === FeeStandard::TYPE_HOUSE) {
+            $query->where('status', 1);
+
+            if ($filters['building_id'] !== null) {
+                $query->where('building_id', $filters['building_id']);
+            }
         }
 
         if ($filters['unpaid_only']) {
-            $query->where('status', Bill::STATUS_UNPAID);
+            $today = now('Asia/Shanghai')->toDateString();
+            $query->where(function (Builder $inner) use ($column, $today): void {
+                $inner->whereNull($column)->orWhere($column, '<', $today);
+            });
         }
 
         return $query;
     }
 
     /**
-     * @return array{subject_type: string, subject_label: string, owner_name: string, fee_name: string, amount: string, due_date: string, overdue_days: int}
+     * @param  Collection<int, object>  $rows
+     * @return Collection<int, array{subject_type: string, subject_label: string, owner_name: string, fee_name: string, amount: string, valid_until: ?string, overdue_days: ?int}>
      */
-    public function present(Bill $bill): array
+    private function presentMany(Collection $rows): Collection
     {
-        $summary = ChargeSubject::summary($bill);
+        $today = now('Asia/Shanghai')->toDateString();
+        $houses = House::query()->with('building')->whereIn('id', $this->ids($rows, FeeStandard::TYPE_HOUSE))->get()->keyBy('id');
+        $vehicles = Vehicle::query()->whereIn('id', $this->ids($rows, FeeStandard::TYPE_VEHICLE))->get()->keyBy('id');
+        $storefronts = Storefront::query()->whereIn('id', $this->ids($rows, FeeStandard::TYPE_STOREFRONT))->get()->keyBy('id');
+        $standards = FeeStandard::query()->where('status', 1)->orderBy('id')->get()->groupBy('type');
 
-        return [
-            'subject_type' => $summary['subject_type'],
-            'subject_label' => $summary['subject_label'],
-            'owner_name' => $summary['name'],
-            'fee_name' => $bill->feeStandard?->name ?? '',
-            'amount' => number_format((float) $bill->amount, 2, '.', ''),
-            'due_date' => $bill->due_date->toDateString(),
-            'overdue_days' => $this->overdueDays($bill),
-        ];
+        return $rows->map(function (object $row) use ($houses, $vehicles, $storefronts, $standards, $today): array {
+            $type = (string) $row->subject_type;
+            $subject = match ($type) {
+                FeeStandard::TYPE_VEHICLE => $vehicles->get($row->subject_id),
+                FeeStandard::TYPE_STOREFRONT => $storefronts->get($row->subject_id),
+                default => $houses->get($row->subject_id),
+            };
+            $summary = ChargeSubject::summary($type, $subject instanceof Model ? $subject : null);
+            $names = [];
+            $amount = '0.00';
+
+            foreach ($standards->get($type, collect()) as $standard) {
+                $monthly = $this->charges->fullMonth($standard, $this->area($subject));
+
+                if ($monthly === null) {
+                    continue;
+                }
+
+                $names[] = $standard->name;
+                $amount = bcadd($amount, $monthly, 2);
+            }
+
+            $validUntil = $subject instanceof Model ? ChargeSubject::readValidity($subject) : null;
+
+            return [
+                'subject_type' => $summary['subject_type'],
+                'subject_label' => $summary['subject_label'],
+                'owner_name' => $summary['name'],
+                'fee_name' => implode('、', $names),
+                'amount' => $amount,
+                'valid_until' => $validUntil,
+                'overdue_days' => ChargeSubject::overdueDays($validUntil, $today),
+            ];
+        })->values();
     }
 
     /**
-     * 未缴费且已过最晚缴费日才计算逾期天数，当天到期算 0 天。
+     * @param  Collection<int, object>  $rows
+     * @return list<int>
      */
-    public function overdueDays(Bill $bill): int
+    private function ids(Collection $rows, string $type): array
     {
-        if ($bill->status !== Bill::STATUS_UNPAID) {
-            return 0;
-        }
-
-        $due = $bill->due_date->copy()->startOfDay();
-        $today = now()->startOfDay();
-
-        if ($today->lessThanOrEqualTo($due)) {
-            return 0;
-        }
-
-        return (int) $due->diffInDays($today);
+        return $rows
+            ->filter(fn (object $row): bool => $row->subject_type === $type)
+            ->map(fn (object $row): int => (int) $row->subject_id)
+            ->all();
     }
-}
+
+    private function area(mixed $subject): ?string
+    {
+        if (! $subject instanceof Model) {
+            return null;
+        }
+
+        $area = $subject->getAttribute('area');
+
+        return $area === null || $area === '' ? null : (string) $area;
+    }
+};

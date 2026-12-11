@@ -6,7 +6,7 @@
 @section('content')
     <header class="mb-6">
         <h1 class="text-2xl font-bold tracking-tight text-gray-950">缴费列表</h1>
-        <p class="mt-1 text-sm text-gray-500">未缴费订单来自收费标准按月生成。已缴费订单只显示有效记录，删除后会回到未缴费。</p>
+        <p class="mt-1 text-sm text-gray-500">未缴费是有效期早于今天，或还没有有效期的房屋、车位和门面房。删除最近一条缴费后，有效期会退回缴费前。</p>
     </header>
     <div class="fi-notice-ok" id="notice" style="display:none"></div>
     <section class="fi-section mb-6">
@@ -18,6 +18,7 @@
                 <button class="fi-btn fi-btn-gray" type="button" id="summary-search">查询</button>
             </div>
         </div>
+        <p class="px-6 pt-4 text-sm text-gray-500">按一个月费用统计。有效期覆盖到 <span id="summary-cutoff">统计日</span> 的算已收，未覆盖或没有有效期的算欠费。</p>
         <div class="grid gap-4 p-6 sm:grid-cols-3">
             <div>
                 <p class="text-sm text-gray-500">应收金额</p>
@@ -48,9 +49,9 @@
                     <option value="storefront">门面房</option>
                 </select>
                 <select class="fi-input" id="orders-standard"></select>
-                <input class="fi-input w-full sm:w-40" id="orders-start" type="date" value="{{ now('Asia/Shanghai')->startOfMonth()->toDateString() }}" aria-label="开始日期">
+                <input class="fi-input w-full sm:w-40" id="orders-start" type="date" aria-label="开始日期">
                 <span class="text-sm text-gray-500">至</span>
-                <input class="fi-input w-full sm:w-40" id="orders-end" type="date" value="{{ now('Asia/Shanghai')->endOfMonth()->toDateString() }}" aria-label="结束日期">
+                <input class="fi-input w-full sm:w-40" id="orders-end" type="date" aria-label="结束日期">
                 <button class="fi-btn fi-btn-gray" type="button" id="orders-search">查询</button>
                 <button class="fi-btn fi-btn-gray" type="button" id="orders-export">导出</button>
             </div>
@@ -63,7 +64,7 @@
                         <th>对象</th>
                         <th>名称</th>
                         <th>费用</th>
-                        <th>账期</th>
+                        <th>有效期</th>
                         <th>金额</th>
                         <th>状态</th>
                         <th>缴费时间</th>

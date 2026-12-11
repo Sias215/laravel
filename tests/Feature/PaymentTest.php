@@ -3,18 +3,18 @@
 namespace Tests\Feature;
 
 use App\Models\Admin;
-use App\Models\Bill;
 use App\Models\Building;
 use App\Models\FeeStandard;
 use App\Models\House;
 use App\Models\Payment;
 use App\Services\JwtService;
-use PhpOffice\PhpSpreadsheet\IOFactory;
+use App\Services\ReceiptService;
+use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 class PaymentTest extends TestCase
@@ -54,15 +54,15 @@ class PaymentTest extends TestCase
         $this->token = app(JwtService::class)->issue($this->admin);
     }
 
-    public function test_pay_unpaid_bills_for_one_house(): void
+    public function test_pay_extends_validity_and_prints_receipt(): void
     {
         $building = Building::query()->create([
             'name' => '1号楼',
             'total_floors' => 6,
             'status' => 1,
         ]);
-        $house = $this->house($building->id, '101');
-        $other = $this->house($building->id, '102');
+        $house = $this->house($building->id, '101', '80');
+        $other = $this->house($building->id, '102', '80');
         $standard = FeeStandard::query()->create([
             'name' => '物业费',
             'type' => FeeStandard::TYPE_HOUSE,
@@ -72,61 +72,50 @@ class PaymentTest extends TestCase
             'status' => 1,
         ]);
 
-        $january = $this->bill($house->id, $standard->id, 1, '100.00');
-        $february = $this->bill($house->id, $standard->id, 2, '80.50');
-        $this->bill($house->id, $standard->id, 3, '80.50', Bill::STATUS_PAID);
-        $otherBill = $this->bill($other->id, $standard->id, 1, '50.00');
-
         $this->getJson('/api/admin/payment-orders/unpaid?type=house&subject_id='.$house->id)->assertUnauthorized();
 
         $this->withToken($this->token)
             ->getJson('/api/admin/payment-orders/unpaid?type=house&subject_id='.$house->id)
             ->assertOk()
-            ->assertJsonPath('data.count', 2)
-            ->assertJsonPath('data.total_amount', '180.50')
-            ->assertJsonPath('data.list.0.id', $january->id)
-            ->assertJsonPath('data.list.1.id', $february->id);
+            ->assertJsonPath('data.valid_until', null)
+            ->assertJsonPath('data.overdue', true)
+            ->assertJsonPath('data.standards.0.id', $standard->id);
 
         $this->withToken($this->token)->postJson('/api/admin/payments', [
-            'bill_ids' => [$january->id, $february->id],
+            'type' => 'house',
+            'subject_id' => $house->id,
+            'fee_standard_id' => $standard->id,
             'amount' => 0,
             'payment_method' => 'wechat',
+            'period_start' => '2027-03-01',
+            'period_end' => '2027-03-31',
         ])->assertStatus(422)->assertJsonPath('message', '实收金额必须大于 0');
 
-        $this->withToken($this->token)->postJson('/api/admin/payments', [
-            'bill_ids' => [$january->id, $otherBill->id],
-            'amount' => 150,
-            'payment_method' => 'cash',
-        ])->assertStatus(422)->assertJsonPath('message', '请选择同一房屋的账单');
-
-        $january->update(['area' => 80]);
-        $february->update(['area' => 80]);
-
         $this->withToken($this->token)->getJson('/api/admin/payment-orders/quote?'.http_build_query([
-            'bill_ids' => [$january->id, $february->id],
+            'type' => 'house',
+            'subject_id' => $house->id,
+            'fee_standard_id' => $standard->id,
             'period_start' => '2026-01-01',
             'period_end' => '2026-02-28',
         ]))->assertOk()->assertJsonPath('data.amount', '320.00');
 
         $this->withToken($this->token)->getJson('/api/admin/payment-orders/quote?'.http_build_query([
-            'bill_ids' => [$january->id, $february->id],
+            'type' => 'house',
+            'subject_id' => $house->id,
+            'fee_standard_id' => $standard->id,
             'period_start' => '2026-01-01',
             'period_end' => '2026-01-15',
         ]))->assertOk()->assertJsonPath('data.amount', '77.42');
 
-        $this->withToken($this->token)->getJson('/api/admin/payment-orders/quote?'.http_build_query([
-            'bill_ids' => [$january->id],
-            'period_start' => '2026-01-01',
-            'period_end' => '2026-03-31',
-        ]))->assertOk()->assertJsonPath('data.amount', '480.00');
-
         $response = $this->withToken($this->token)->postJson('/api/admin/payments', [
-            'bill_ids' => [$january->id, $february->id],
+            'type' => 'house',
+            'subject_id' => $house->id,
+            'fee_standard_id' => $standard->id,
             'amount' => 180.5,
             'payment_method' => 'wechat',
             'remark' => '前台收取',
-            'period_start' => '2026-03-01',
-            'period_end' => '2026-03-31',
+            'period_start' => '2027-03-01',
+            'period_end' => '2027-03-31',
         ]);
 
         $response->assertCreated()
@@ -135,7 +124,10 @@ class PaymentTest extends TestCase
             ->assertJsonPath('data.payment_method', 'wechat')
             ->assertJsonPath('data.status', 1)
             ->assertJsonPath('data.admin_id', $this->admin->id)
-            ->assertJsonCount(2, 'data.bills');
+            ->assertJsonPath('data.previous_valid_until', null)
+            ->assertJsonPath('data.valid_until', '2027-03-31');
+
+        $this->assertSame('2027-03-31', $house->refresh()->valid_until->toDateString());
 
         $receiptNo = $response->json('data.receipt_no');
         $this->assertMatchesRegularExpression('/^SJ\d{14}$/', $receiptNo);
@@ -143,16 +135,18 @@ class PaymentTest extends TestCase
 
         $payment = Payment::query()->findOrFail($response->json('data.id'));
         Storage::disk('local')->assertExists($payment->receipt_path);
-        $payment->load(['admin', 'bills.feeStandard']);
+        $payment->load(['admin', 'feeStandard']);
         $payment->loadMorph('subject', [House::class => ['building']]);
-        $viewData = new \ReflectionMethod(\App\Services\ReceiptService::class, 'viewData');
-        $receipt = $viewData->invoke(app(\App\Services\ReceiptService::class), $payment, $receiptNo, resource_path('fonts/NotoSansSC-Regular.ttf'), '2026-03-01', '2026-03-31');
-        $this->assertSame('20260301-20260331', $receipt['lines'][0]['period']);
+        $viewData = new \ReflectionMethod(ReceiptService::class, 'viewData');
+        $receipt = $viewData->invoke(app(ReceiptService::class), $payment, $receiptNo, resource_path('fonts/NotoSansSC-Regular.ttf'));
+        $this->assertSame('20270301-20270331', $receipt['lines'][0]['period']);
         $this->assertSame('160.00', $receipt['lines'][0]['payable']);
         $this->assertSame('80.00（㎡）', $receipt['lines'][0]['usage']);
         $this->assertSame('2.00元/㎡/月', $receipt['lines'][0]['unit_price']);
         $this->assertSame('80.00㎡', $receipt['metric']);
-        $covered = $viewData->invoke(app(\App\Services\ReceiptService::class), $payment, $receiptNo, resource_path('fonts/NotoSansSC-Regular.ttf'), '2026-01-01', '2026-02-28');
+        $payment->period_start = Carbon::parse('2027-01-01');
+        $payment->valid_until = Carbon::parse('2027-02-28');
+        $covered = $viewData->invoke(app(ReceiptService::class), $payment, $receiptNo, resource_path('fonts/NotoSansSC-Regular.ttf'));
         $this->assertSame('320.00', $covered['lines'][0]['payable']);
         $html = view('receipts.payment', $receipt)->render();
         $this->assertStringNotContainsString('减免金额', $html);
@@ -172,40 +166,47 @@ class PaymentTest extends TestCase
         $this->flushHeaders();
         $this->get('/api/admin/payments/'.$payment->id.'/receipt')->assertUnauthorized();
 
-        $january->refresh();
-        $february->refresh();
-        $this->assertSame(Bill::STATUS_PAID, $january->status);
-        $this->assertSame('100.00', $january->paid_amount);
-        $this->assertNotNull($january->paid_at);
-        $this->assertSame(Bill::STATUS_PAID, $february->status);
         $this->assertSame(1, Payment::query()->count());
-
         $this->withToken($this->token)
-            ->getJson('/api/admin/payment-orders?status=paid&type=house')
+            ->getJson('/api/admin/payment-orders?status=paid&type=house&fee_standard_id='.$standard->id)
             ->assertOk()
-            ->assertJsonPath('data.pagination.total', 2);
+            ->assertJsonPath('data.pagination.total', 1);
 
         $this->withToken($this->token)
             ->getJson('/api/admin/payment-orders/unpaid?type=house&subject_id='.$house->id)
             ->assertOk()
-            ->assertJsonPath('data.count', 0)
-            ->assertJsonPath('data.total_amount', '0.00');
+            ->assertJsonPath('data.overdue', false)
+            ->assertJsonPath('data.valid_until', '2027-03-31');
+
+        $this->withToken($this->token)
+            ->getJson('/api/admin/payment-orders?status=unpaid&fee_standard_id='.$standard->id)
+            ->assertOk()
+            ->assertJsonPath('data.pagination.total', 1)
+            ->assertJsonPath('data.list.0.subject_id', $other->id);
 
         $this->withToken($this->token)->postJson('/api/admin/payments', [
-            'bill_ids' => [$january->id],
+            'type' => 'house',
+            'subject_id' => $house->id,
+            'fee_standard_id' => $standard->id,
             'amount' => 100,
             'payment_method' => 'cash',
-        ])->assertStatus(422)->assertJsonPath('message', '只能缴纳未缴费账单');
+            'period_start' => '2027-03-01',
+            'period_end' => '2027-03-31',
+        ])->assertStatus(422)->assertJsonPath('message', '缴费后有效期必须晚于当前有效期');
     }
 
-    public function test_custom_received_amount_summary_and_void(): void
+    public function test_summary_follows_validity_and_void_restores_previous_date(): void
     {
         $building = Building::query()->create([
             'name' => '2号楼',
             'total_floors' => 6,
             'status' => 1,
         ]);
-        $house = $this->house($building->id, '201');
+        $today = now('Asia/Shanghai')->toDateString();
+        $yesterday = now('Asia/Shanghai')->subDay()->toDateString();
+        $covered = $this->house($building->id, '201', '50');
+        $overdue = $this->house($building->id, '202', '50');
+        $overdue->update(['valid_until' => $yesterday]);
         $property = FeeStandard::query()->create([
             'name' => '住宅物业费',
             'type' => FeeStandard::TYPE_HOUSE,
@@ -223,110 +224,89 @@ class PaymentTest extends TestCase
             'status' => 1,
         ]);
 
-        $propertyBill = $this->bill($house->id, $property->id, 12, '100.00');
-        $another = $this->bill($house->id, $property->id, 11, '50.00');
-        $waterBill = $this->bill($house->id, $water->id, 12, '30.00');
-
         $this->withToken($this->token)->postJson('/api/admin/payments', [
-            'bill_ids' => [$propertyBill->id],
+            'type' => 'house',
+            'subject_id' => $covered->id,
+            'fee_standard_id' => $property->id,
             'amount' => 80,
             'payment_method' => 'cs_wechat',
+            'period_start' => $today,
+            'period_end' => $today,
         ])->assertCreated()
             ->assertJsonPath('data.amount', '80.00')
-            ->assertJsonPath('data.payment_method', 'cs_wechat');
+            ->assertJsonPath('data.previous_valid_until', null)
+            ->assertJsonPath('data.valid_until', $today);
 
+        $later = now('Asia/Shanghai')->addMonth()->endOfMonth()->toDateString();
         $this->withToken($this->token)->postJson('/api/admin/payments', [
-            'bill_ids' => [$another->id],
+            'type' => 'house',
+            'subject_id' => $covered->id,
+            'fee_standard_id' => $property->id,
             'amount' => 40,
             'payment_method' => 'corporate',
-        ])->assertCreated()->assertJsonPath('data.payment_method', 'corporate');
+            'period_start' => $today,
+            'period_end' => $later,
+        ])->assertCreated()->assertJsonPath('data.previous_valid_until', $today);
 
-        $this->withToken($this->token)->postJson('/api/admin/payments', [
-            'bill_ids' => [$waterBill->id],
-            'amount' => 30,
-            'payment_method' => 'card',
-        ])->assertCreated();
+        $this->assertSame($later, $covered->refresh()->valid_until->toDateString());
 
-        $propertyBill->refresh();
-        $this->assertSame('80.00', $propertyBill->paid_amount);
-        $this->assertSame(Bill::STATUS_PAID, $propertyBill->status);
-
+        $month = now('Asia/Shanghai');
         $this->withToken($this->token)
-            ->getJson('/api/admin/payment-orders/summary?year=2026&month=12')
+            ->getJson('/api/admin/payment-orders/summary?year='.$month->year.'&month='.$month->month)
             ->assertOk()
             ->assertJsonPath('data.fee_standard_name', '住宅物业费')
-            ->assertJsonPath('data.receivable_amount', '100.00')
-            ->assertJsonPath('data.received_amount', '80.00')
-            ->assertJsonPath('data.arrears_amount', '20.00');
-
-        $this->withToken($this->token)
-            ->getJson('/api/admin/payment-orders?status=unpaid&year=2026&month=12&fee_standard_id='.$property->id)
-            ->assertOk()
-            ->assertJsonPath('data.pagination.total', 0);
-
-        $this->withToken($this->token)
-            ->getJson('/api/admin/payment-orders?status=paid&year=2026&month=12&fee_standard_id='.$property->id)
-            ->assertOk()
-            ->assertJsonPath('data.pagination.total', 1)
-            ->assertJsonPath('data.list.0.fee_name', '住宅物业费');
-
-        $this->withToken($this->token)
-            ->getJson('/api/admin/payment-orders/summary?year=2026&month=12&fee_standard_id='.$water->id)
-            ->assertOk()
-            ->assertJsonPath('data.receivable_amount', '30.00')
-            ->assertJsonPath('data.received_amount', '30.00')
-            ->assertJsonPath('data.arrears_amount', '0.00');
-
-        $this->withToken($this->token)
-            ->deleteJson('/api/admin/payment-orders/'.$propertyBill->id)
-            ->assertOk()
-            ->assertJsonPath('message', '已改为未缴费');
-
-        $propertyBill->refresh();
-        $this->assertSame(Bill::STATUS_UNPAID, $propertyBill->status);
-        $this->assertSame('0.00', $propertyBill->paid_amount);
-        $this->assertNull($propertyBill->paid_at);
-        $this->assertSame(Payment::STATUS_INVALID, Payment::query()->where('payment_method', 'cs_wechat')->value('status'));
-
-        $this->withToken($this->token)
-            ->getJson('/api/admin/payment-orders?status=paid')
-            ->assertOk()
-            ->assertJsonPath('data.pagination.total', 2);
-
-        $this->withToken($this->token)
-            ->getJson('/api/admin/payment-orders/summary?year=2026&month=12&fee_standard_id='.$property->id)
-            ->assertOk()
-            ->assertJsonPath('data.received_amount', '0.00')
+            ->assertJsonPath('data.cutoff_date', $today)
+            ->assertJsonPath('data.receivable_amount', '200.00')
+            ->assertJsonPath('data.received_amount', '100.00')
             ->assertJsonPath('data.arrears_amount', '100.00');
 
         $this->withToken($this->token)
-            ->deleteJson('/api/admin/payment-orders/'.$propertyBill->id)
-            ->assertStatus(422)
-            ->assertJsonPath('message', '只能删除已缴费订单');
+            ->getJson('/api/admin/payment-orders/summary?year='.$month->year.'&month='.$month->month.'&fee_standard_id='.$water->id)
+            ->assertOk()
+            ->assertJsonPath('data.receivable_amount', '60.00')
+            ->assertJsonPath('data.received_amount', '30.00')
+            ->assertJsonPath('data.arrears_amount', '30.00');
 
-        $voidedId = Payment::query()->where('payment_method', 'cs_wechat')->value('id');
-        DB::table('bill_payment')->insert([
-            'payment_id' => $voidedId,
-            'bill_id' => $propertyBill->id,
-            'amount' => 80,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-        Schema::table('bill_payment', function (Blueprint $table) {
-            $table->unique('bill_id');
-        });
-
-        $this->withToken($this->token)->postJson('/api/admin/payments', [
-            'bill_ids' => [$propertyBill->id],
-            'amount' => 100,
-            'payment_method' => 'cash',
-        ])->assertCreated();
+        $first = Payment::query()->where('payment_method', 'cs_wechat')->firstOrFail();
+        $second = Payment::query()->where('payment_method', 'corporate')->firstOrFail();
 
         $this->withToken($this->token)
-            ->getJson('/api/admin/payment-orders/summary?year=2026&month=12&fee_standard_id='.$property->id)
+            ->deleteJson('/api/admin/payment-orders/'.$first->id)
+            ->assertStatus(422)
+            ->assertJsonPath('message', '只能删除该对象最近一条缴费');
+
+        $covered->update(['valid_until' => $yesterday]);
+        $this->withToken($this->token)
+            ->deleteJson('/api/admin/payment-orders/'.$second->id)
+            ->assertStatus(422)
+            ->assertJsonPath('message', '有效期已变动，不能回退');
+        $this->assertSame($yesterday, $covered->refresh()->valid_until->toDateString());
+
+        $covered->update(['valid_until' => $later]);
+        $this->withToken($this->token)
+            ->deleteJson('/api/admin/payment-orders/'.$second->id)
             ->assertOk()
-            ->assertJsonPath('data.received_amount', '100.00')
-            ->assertJsonPath('data.arrears_amount', '0.00');
+            ->assertJsonPath('message', '已恢复原有效期');
+
+        $this->assertSame($today, $covered->refresh()->valid_until->toDateString());
+        $this->assertSame(Payment::STATUS_INVALID, $second->refresh()->status);
+
+        $this->withToken($this->token)
+            ->deleteJson('/api/admin/payment-orders/'.$first->id)
+            ->assertOk();
+        $this->assertNull($covered->refresh()->valid_until);
+        $this->assertSame(Payment::STATUS_INVALID, $first->refresh()->status);
+
+        $this->withToken($this->token)
+            ->getJson('/api/admin/payment-orders/summary?year='.$month->year.'&month='.$month->month.'&fee_standard_id='.$property->id)
+            ->assertOk()
+            ->assertJsonPath('data.received_amount', '0.00')
+            ->assertJsonPath('data.arrears_amount', '200.00');
+
+        $this->withToken($this->token)
+            ->deleteJson('/api/admin/payment-orders/'.$first->id)
+            ->assertStatus(422)
+            ->assertJsonPath('message', '只能删除有效的缴费记录');
     }
 
     public function test_area_charge_for_many_months_is_rounded_once(): void
@@ -336,7 +316,7 @@ class PaymentTest extends TestCase
             'total_floors' => 6,
             'status' => 1,
         ]);
-        $house = $this->house($building->id, '401');
+        $house = $this->house($building->id, '401', '122.27');
         $standard = FeeStandard::query()->create([
             'name' => '住宅物业费全年',
             'type' => FeeStandard::TYPE_HOUSE,
@@ -345,22 +325,19 @@ class PaymentTest extends TestCase
             'cycle' => FeeStandard::CYCLE_MONTH,
             'status' => 1,
         ]);
-        $ids = [];
-
-        for ($month = 1; $month <= 12; $month++) {
-            $bill = $this->bill($house->id, $standard->id, $month, '110.04');
-            $bill->update(['area' => '122.27']);
-            $ids[] = $bill->id;
-        }
 
         $this->withToken($this->token)->getJson('/api/admin/payment-orders/quote?'.http_build_query([
-            'bill_ids' => $ids,
+            'type' => 'house',
+            'subject_id' => $house->id,
+            'fee_standard_id' => $standard->id,
             'period_start' => '2026-01-01',
             'period_end' => '2026-12-31',
         ]))->assertOk()->assertJsonPath('data.amount', '1320.52');
 
         $this->withToken($this->token)->getJson('/api/admin/payment-orders/quote?'.http_build_query([
-            'bill_ids' => [$ids[0]],
+            'type' => 'house',
+            'subject_id' => $house->id,
+            'fee_standard_id' => $standard->id,
             'period_start' => '2026-01-01',
             'period_end' => '2026-01-15',
         ]))->assertOk()->assertJsonPath('data.amount', '53.25');
@@ -375,7 +352,8 @@ class PaymentTest extends TestCase
             'total_floors' => 6,
             'status' => 1,
         ]);
-        $house = $this->house($building->id, '301');
+        $house = $this->house($building->id, '301', '80');
+        $older = $this->house($building->id, '302', '80');
         $property = FeeStandard::query()->create([
             'name' => '住宅物业费',
             'type' => FeeStandard::TYPE_HOUSE,
@@ -392,23 +370,34 @@ class PaymentTest extends TestCase
             'cycle' => FeeStandard::CYCLE_MONTH,
             'status' => 1,
         ]);
-        $december = $this->bill($house->id, $property->id, 12, '100.00');
-        $november = $this->bill($house->id, $property->id, 11, '100.00');
-        $waterBill = $this->bill($house->id, $water->id, 12, '30.00');
 
         $this->withToken($this->token)->postJson('/api/admin/payments', [
-            'bill_ids' => [$december->id],
+            'type' => 'house',
+            'subject_id' => $house->id,
+            'fee_standard_id' => $property->id,
             'amount' => 100,
             'payment_method' => 'cash',
+            'period_start' => '2026-11-01',
+            'period_end' => '2026-11-30',
         ])->assertCreated();
         $this->withToken($this->token)->postJson('/api/admin/payments', [
-            'bill_ids' => [$november->id],
+            'type' => 'house',
+            'subject_id' => $house->id,
+            'fee_standard_id' => $property->id,
             'amount' => 100,
             'payment_method' => 'cash',
+            'period_start' => '2026-12-01',
+            'period_end' => '2026-12-31',
         ])->assertCreated();
 
-        $december->update(['paid_at' => '2026-11-20 02:00:00']);
-        $november->update(['paid_at' => '2026-12-10 02:00:00']);
+        $first = Payment::query()->orderBy('id')->firstOrFail();
+        $second = Payment::query()->orderByDesc('id')->firstOrFail();
+        $first->update(['paid_at' => '2026-11-20 02:00:00']);
+        $second->update(['paid_at' => '2026-12-10 02:00:00']);
+
+        $expired = now('Asia/Shanghai')->subDay();
+        $house->update(['valid_until' => $expired->toDateString()]);
+        $older->update(['valid_until' => $expired->copy()->startOfMonth()->subDay()->toDateString()]);
 
         $this->withToken($this->token)->getJson('/api/admin/payment-orders?'.http_build_query([
             'status' => 'paid',
@@ -416,7 +405,7 @@ class PaymentTest extends TestCase
             'end_date' => '2026-12-15',
             'fee_standard_id' => $property->id,
         ]))->assertOk()->assertJsonPath('data.pagination.total', 1)
-            ->assertJsonPath('data.list.0.id', $november->id);
+            ->assertJsonPath('data.list.0.id', $second->id);
 
         $this->withToken($this->token)->getJson('/api/admin/payment-orders?'.http_build_query([
             'status' => 'paid',
@@ -424,24 +413,15 @@ class PaymentTest extends TestCase
             'end_date' => '2026-11-30',
             'fee_standard_id' => $property->id,
         ]))->assertOk()->assertJsonPath('data.pagination.total', 1)
-            ->assertJsonPath('data.list.0.id', $december->id);
-
-        $this->withToken($this->token)->getJson('/api/admin/payment-orders?'.http_build_query([
-            'status' => 'paid',
-            'start_date' => '2026-11-15',
-            'end_date' => '2026-12-10',
-            'fee_standard_id' => $property->id,
-            'per_page' => 1,
-        ]))->assertOk()->assertJsonPath('data.pagination.total', 2)
-            ->assertJsonCount(1, 'data.list');
+            ->assertJsonPath('data.list.0.id', $first->id);
 
         $this->withToken($this->token)->getJson('/api/admin/payment-orders?'.http_build_query([
             'status' => 'unpaid',
-            'start_date' => '2026-12-01',
-            'end_date' => '2026-12-31',
+            'start_date' => $expired->copy()->startOfMonth()->toDateString(),
+            'end_date' => $expired->copy()->endOfMonth()->toDateString(),
             'fee_standard_id' => $water->id,
         ]))->assertOk()->assertJsonPath('data.pagination.total', 1)
-            ->assertJsonPath('data.list.0.id', $waterBill->id);
+            ->assertJsonPath('data.list.0.subject_id', $house->id);
 
         $this->withToken($this->token)->getJson('/api/admin/payment-orders/export?'.http_build_query([
             'status' => 'paid',
@@ -452,7 +432,6 @@ class PaymentTest extends TestCase
 
         $this->flushHeaders();
         $this->get('/api/admin/payment-orders/export?start_date=2026-12-01&end_date=2026-12-15')->assertUnauthorized();
-        $this->withToken($this->token);
 
         $export = $this->withToken($this->token)->get('/api/admin/payment-orders/export?'.http_build_query([
             'status' => 'paid',
@@ -471,10 +450,11 @@ class PaymentTest extends TestCase
         file_put_contents($path, $export->streamedContent());
         $sheet = IOFactory::load($path)->getActiveSheet();
         $this->assertSame('类型', $sheet->getCell('A1')->getValue());
+        $this->assertSame('有效期', $sheet->getCell('E1')->getValue());
         $this->assertSame('缴费时间', $sheet->getCell('H1')->getValue());
         $this->assertSame('房屋', $sheet->getCell('A2')->getValue());
         $this->assertSame('住宅物业费', $sheet->getCell('D2')->getValue());
-        $this->assertSame('2026-11', $sheet->getCell('E2')->getValue());
+        $this->assertSame('2026-11-30 → 2026-12-31', $sheet->getCell('E2')->getValue());
         $this->assertSame('已缴费', $sheet->getCell('G2')->getValue());
         $this->assertNull($sheet->getCell('A3')->getValue());
 
@@ -483,7 +463,6 @@ class PaymentTest extends TestCase
             'start_date' => '2026-11-01',
             'end_date' => '2026-12-31',
             'fee_standard_id' => $property->id,
-            'per_page' => 1,
         ]));
         $all->assertOk();
         $this->assertStringContainsString(
@@ -493,36 +472,21 @@ class PaymentTest extends TestCase
         $allPath = tempnam(sys_get_temp_dir(), 'orders');
         file_put_contents($allPath, $all->streamedContent());
         $allSheet = IOFactory::load($allPath)->getActiveSheet();
-        $this->assertSame('2026-12', $allSheet->getCell('E2')->getValue());
-        $this->assertSame('2026-11', $allSheet->getCell('E3')->getValue());
+        $this->assertSame('2026-11-30 → 2026-12-31', $allSheet->getCell('E2')->getValue());
+        $this->assertSame('— → 2026-11-30', $allSheet->getCell('E3')->getValue());
         $this->assertNull($allSheet->getCell('A4')->getValue());
     }
 
-    private function house(int $buildingId, string $roomNumber): House
+    private function house(int $buildingId, string $roomNumber, string $area): House
     {
         return House::query()->create([
             'building_id' => $buildingId,
             'unit' => '1单元',
             'floor' => 1,
             'room_number' => $roomNumber,
-            'area' => 80,
+            'area' => $area,
             'house_type' => '两室一厅',
             'status' => 1,
         ]);
     }
-
-    private function bill(int $houseId, int $standardId, int $month, string $amount, string $status = Bill::STATUS_UNPAID): Bill
-    {
-        return Bill::query()->create([
-            'subject_type' => 'house',
-            'subject_id' => $houseId,
-            'fee_standard_id' => $standardId,
-            'year' => 2026,
-            'month' => $month,
-            'amount' => $amount,
-            'due_date' => sprintf('2026-%02d-28', $month),
-            'status' => $status,
-            'paid_amount' => $status === Bill::STATUS_PAID ? $amount : 0,
-        ]);
-    }
-}
+};

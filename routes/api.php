@@ -49,7 +49,6 @@ Route::middleware(['admin.jwt', 'admin.permission', 'admin.audit'])->group(funct
     Route::get('admin/storefronts/import-template', [StorefrontController::class, 'template']);
     Route::post('admin/storefronts/import', [StorefrontController::class, 'import']);
     Route::apiResource('admin/storefronts', StorefrontController::class);
-    Route::post('admin/fee-standards/generate', [FeeStandardController::class, 'generate']);
     Route::apiResource('admin/fee-standards', FeeStandardController::class)
         ->missing(fn () => ApiResponse::error('收费标准不存在', 404));
 
@@ -59,8 +58,8 @@ Route::middleware(['admin.jwt', 'admin.permission', 'admin.audit'])->group(funct
     Route::get('admin/payment-orders/quote', [PaymentOrderController::class, 'quote']);
     Route::get('admin/payment-orders/summary', [PaymentOrderController::class, 'summary']);
     Route::get('admin/payment-orders/export', [PaymentOrderController::class, 'export']);
-    Route::delete('admin/payment-orders/{bill}', [PaymentOrderController::class, 'destroy'])
-        ->missing(fn () => ApiResponse::error('账单不存在', 404));
+    Route::delete('admin/payment-orders/{payment}', [PaymentOrderController::class, 'destroy'])
+        ->missing(fn () => ApiResponse::error('缴费记录不存在', 404));
     Route::get('admin/payment-orders', [PaymentOrderController::class, 'index']);
 
     Route::post('admin/payments', [PaymentController::class, 'store']);
