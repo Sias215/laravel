@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Models\Building;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
@@ -23,7 +24,12 @@ class BuildingController extends AdminController
             $query->where('status', (int) $request->input('status'));
         }
 
-        $paginator = $query->orderByDesc('id')->paginate($this->perPage($request));
+        $paginator = $query
+            ->orderByRaw("CASE WHEN code IS NULL OR code = '' THEN 1 ELSE 0 END")
+            ->orderByRaw($this->integerCast('code'))
+            ->orderBy('code')
+            ->orderBy('id')
+            ->paginate($this->perPage($request));
 
         return response()->json([
             'data' => $this->pageData($paginator),
@@ -164,6 +170,13 @@ class BuildingController extends AdminController
         return response()->json([
             'message' => $message,
         ], 422);
+    }
+
+    private function integerCast(string $column): string
+    {
+        $type = DB::connection()->getDriverName() === 'sqlite' ? 'INTEGER' : 'SIGNED';
+
+        return 'CAST('.$column.' AS '.$type.')';
     }
 
     private function escapeLike(string $value): string

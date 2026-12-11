@@ -8,6 +8,7 @@ use App\Models\House;
 use App\Services\HouseImporter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Maatwebsite\Excel\Facades\Excel;
@@ -49,7 +50,13 @@ class HouseController extends AdminController
             $query->where('owner_name', 'like', '%'.$this->escapeLike($ownerName).'%');
         }
 
-        $paginator = $query->orderByDesc('id')->paginate($this->perPage($request));
+        $paginator = $query
+            ->orderByRaw($this->integerCast('unit'))
+            ->orderBy('unit')
+            ->orderByRaw($this->integerCast('room_number'))
+            ->orderBy('room_number')
+            ->orderBy('id')
+            ->paginate($this->perPage($request));
 
         return response()->json([
             'data' => $this->pageData($paginator),
@@ -267,6 +274,13 @@ class HouseController extends AdminController
             'parking_space_no' => $this->nullableString($input['parking_space_no'] ?? null),
             'status' => array_key_exists('status', $input) ? (int) $input['status'] : 1,
         ];
+    }
+
+    private function integerCast(string $column): string
+    {
+        $type = DB::connection()->getDriverName() === 'sqlite' ? 'INTEGER' : 'SIGNED';
+
+        return 'CAST('.$column.' AS '.$type.')';
     }
 
     private function blankToNull(Request $request): void
