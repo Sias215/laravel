@@ -13,7 +13,6 @@
     <label class="fi-label">建筑面积<input class="fi-input" name="area" type="number" min="0" step="0.01" required></label>
     <label class="fi-label">客户名称<input class="fi-input" name="owner_name" maxlength="255" placeholder="多个用英文逗号分隔"></label>
     <label class="fi-label">联系方式<input class="fi-input" name="owner_phone" maxlength="255" placeholder="多个用英文逗号分隔"></label>
-    <label class="fi-label">身份证<input class="fi-input" name="id_card" maxlength="30"></label>
     <label class="fi-label">入伙日期<input class="fi-input" name="move_in_date" type="date"></label>
     <label class="fi-label">有效期<input class="fi-input" name="valid_until" type="date"></label>
     <label class="fi-label">电表底数<input class="fi-input" name="electric_meter" type="number" min="0" step="0.01"></label>

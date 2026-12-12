@@ -192,7 +192,7 @@
         ['area', 'electric_meter', 'water_meter'].forEach((key) => {
             body[key] = body[key] === '' ? null : Number(body[key]);
         });
-        ['community_code', 'room_code', 'owner_name', 'owner_phone', 'id_card', 'move_in_date', 'valid_until', 'house_type', 'storage_room_no', 'parking_space_no'].forEach((key) => {
+        ['community_code', 'room_code', 'owner_name', 'owner_phone', 'move_in_date', 'valid_until', 'house_type', 'storage_room_no', 'parking_space_no'].forEach((key) => {
             if (body[key] === '') body[key] = null;
         });
         const id = body.id || '';
@@ -277,7 +277,6 @@
                     form.area.value = item.area;
                     form.owner_name.value = item.owner_name || '';
                     form.owner_phone.value = item.owner_phone || '';
-                    form.id_card.value = item.id_card || '';
                     form.move_in_date.value = item.move_in_date || '';
                     form.valid_until.value = item.valid_until || '';
                     form.electric_meter.value = item.electric_meter ?? '';

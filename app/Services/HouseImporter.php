@@ -39,7 +39,7 @@ class HouseImporter
         }
 
         if ($headerRow === null || $columns === null) {
-            throw new \InvalidArgumentException('表头需包含管理区、楼宇代码、单元、房间代码、房号、楼层、客户名称、建筑面积、联系方式、身份证、入伙日期、电表底数、水表底数、有效期');
+            throw new \InvalidArgumentException('表头需包含管理区、楼宇代码、单元、房间代码、房号、楼层、客户名称、建筑面积、联系方式、入伙日期、电表底数、水表底数、有效期或交费截止日期');
         }
 
         $parsed = [];
@@ -117,11 +117,13 @@ class HouseImporter
             'owner_name' => '客户名称',
             'area' => '建筑面积',
             'owner_phone' => '联系方式',
-            'id_card' => '身份证',
             'move_in_date' => '入伙日期',
             'electric_meter' => '电表底数',
             'water_meter' => '水表底数',
             'valid_until' => '有效期',
+        ];
+        $aliases = [
+            'valid_until' => ['交费截止日期', '缴费截止日期'],
         ];
         $optional = [
             'storage_room_no' => '储藏室号',
@@ -139,6 +141,15 @@ class HouseImporter
             }
 
             $key = array_search($name, $labels, true);
+
+            if ($key === false) {
+                foreach ($aliases as $aliasKey => $names) {
+                    if (in_array($name, $names, true)) {
+                        $key = $aliasKey;
+                        break;
+                    }
+                }
+            }
 
             if ($key === false) {
                 $key = array_search($name, $optional, true);
@@ -217,9 +228,8 @@ class HouseImporter
             'area' => $area,
             'owner_name' => $this->limited($this->text($line, $columns['owner_name']), 255, '客户名称'),
             'owner_phone' => $this->limited($this->phone($sheet, $rowNumber, $columns['owner_phone'], $line), 255, '联系方式'),
-            'id_card' => $this->limited($this->identity($sheet, $rowNumber, $columns['id_card'], $line), 30, '身份证'),
             'move_in_date' => $this->date($sheet, $rowNumber, $columns['move_in_date'], $line, '入伙日期'),
-            'valid_until' => $this->date($sheet, $rowNumber, $columns['valid_until'], $line, '有效期'),
+            'valid_until' => $this->date($sheet, $rowNumber, $columns['valid_until'], $line, '有效期') ?? '2021-12-01',
             'electric_meter' => $this->meter($this->raw($line, $columns['electric_meter']), '电表底数'),
             'water_meter' => $this->meter($this->raw($line, $columns['water_meter']), '水表底数'),
         ];
@@ -416,21 +426,6 @@ class HouseImporter
     {
         $cell = $this->cell($sheet, $row, $index);
         $formatted = trim((string) $cell->getFormattedValue());
-
-        if ($formatted !== '' && ! $this->isScientific($formatted)) {
-            return $formatted;
-        }
-
-        return $this->text($line, $index);
-    }
-
-    /**
-     * @param  list<mixed>  $line
-     */
-    private function identity(Worksheet $sheet, int $row, int $index, array $line): string
-    {
-        $cell = $this->cell($sheet, $row, $index);
-        $formatted = trim(str_replace(' ', '', (string) $cell->getFormattedValue()));
 
         if ($formatted !== '' && ! $this->isScientific($formatted)) {
             return $formatted;
