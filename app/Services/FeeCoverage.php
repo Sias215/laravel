@@ -7,6 +7,7 @@ use App\Models\House;
 use App\Models\Storefront;
 use App\Models\Vehicle;
 use App\Support\ChargeSubject;
+use App\Support\Decimal;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -111,6 +112,6 @@ class FeeCoverage
 
     private function add(string $left, string $right): string
     {
-        return bcadd($left, $right, 2);
+        return Decimal::add($left, $right, 2);
     }
 };

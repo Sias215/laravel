@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\PaymentException;
 use App\Models\FeeStandard;
+use App\Support\Decimal;
 use Carbon\Carbon;
 
 class PeriodCharge
@@ -38,8 +39,8 @@ class PeriodCharge
             $overlapEnd = $end->lessThan($monthEnd) ? $end->copy() : $monthEnd;
             $days = (int) $overlapStart->diffInDays($overlapEnd) + 1;
             $daysInMonth = $monthStart->daysInMonth;
-            $share = bcdiv(bcmul($monthly, (string) $days, 8), (string) $daysInMonth, 8);
-            $exact = bcadd($exact, $share, 8);
+            $share = Decimal::div(Decimal::mul($monthly, (string) $days, 8), (string) $daysInMonth, 8);
+            $exact = Decimal::add($exact, $share, 8);
             $cursor->addMonth();
         }
 
@@ -63,7 +64,7 @@ class PeriodCharge
                 return null;
             }
 
-            return bcmul($area, (string) $standard->unit_price, 8);
+            return Decimal::mul($area, (string) $standard->unit_price, 8);
         }
 
         if ($standard->charge_method === FeeStandard::CHARGE_FIXED) {
@@ -71,7 +72,7 @@ class PeriodCharge
                 return null;
             }
 
-            return bcadd((string) $standard->fixed_amount, '0', 8);
+            return Decimal::add((string) $standard->fixed_amount, '0', 8);
         }
 
         return null;
@@ -87,13 +88,13 @@ class PeriodCharge
     }
 
     /**
-     * 四舍五入到分。先加 0.005 再截断，避免 bcmath 直接截断。
+     * 四舍五入到分。先加 0.005 再截断到两位。
      */
     private function roundMoney(string $value): string
     {
         $negative = str_starts_with($value, '-');
         $absolute = ltrim($value, '-');
-        $rounded = bcadd($absolute, '0.005', 2);
+        $rounded = Decimal::add($absolute, '0.005', 2);
 
         return ($negative ? '-' : '').$rounded;
     }

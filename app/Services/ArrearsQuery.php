@@ -7,6 +7,7 @@ use App\Models\House;
 use App\Models\Storefront;
 use App\Models\Vehicle;
 use App\Support\ChargeSubject;
+use App\Support\Decimal;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -126,7 +127,7 @@ class ArrearsQuery
                 }
 
                 $names[] = $standard->name;
-                $amount = bcadd($amount, $monthly, 2);
+                $amount = Decimal::add($amount, $monthly, 2);
             }
 
             $validUntil = $subject instanceof Model ? ChargeSubject::readValidity($subject) : null;
