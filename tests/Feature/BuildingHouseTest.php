@@ -322,6 +322,38 @@ class BuildingHouseTest extends TestCase
             ->assertJsonPath('data.list.0.id', $smaller['id'])
             ->assertJsonPath('data.list.1.id', $larger['id'])
             ->assertJsonPath('data.list.2.room_number', '101');
+
+        $twoHouse = $this->withToken($this->token)->postJson('/api/admin/houses', [
+            'building_id' => $two['id'],
+            'unit' => '1单元',
+            'floor' => 1,
+            'room_number' => '101',
+            'area' => 80,
+        ])->assertCreated()->json('data');
+        $tenHouse = $this->withToken($this->token)->postJson('/api/admin/houses', [
+            'building_id' => $ten['id'],
+            'unit' => '1单元',
+            'floor' => 1,
+            'room_number' => '101',
+            'area' => 80,
+        ])->assertCreated()->json('data');
+        $blankHouse = $this->withToken($this->token)->postJson('/api/admin/houses', [
+            'building_id' => $blank['id'],
+            'unit' => '1单元',
+            'floor' => 1,
+            'room_number' => '101',
+            'area' => 80,
+        ])->assertCreated()->json('data');
+
+        $this->withToken($this->token)->getJson('/api/admin/houses')
+            ->assertOk()
+            ->assertJsonPath('data.list.0.id', $smaller['id'])
+            ->assertJsonPath('data.list.1.id', $larger['id'])
+            ->assertJsonPath('data.list.2.room_number', '101')
+            ->assertJsonPath('data.list.2.building_id', $one['id'])
+            ->assertJsonPath('data.list.3.id', $twoHouse['id'])
+            ->assertJsonPath('data.list.4.id', $tenHouse['id'])
+            ->assertJsonPath('data.list.5.id', $blankHouse['id']);
     }
 
     /**

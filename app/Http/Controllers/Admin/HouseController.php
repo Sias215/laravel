@@ -51,11 +51,17 @@ class HouseController extends AdminController
         }
 
         $paginator = $query
-            ->orderByRaw($this->integerCast('unit'))
-            ->orderBy('unit')
-            ->orderByRaw($this->integerCast('room_number'))
-            ->orderBy('room_number')
-            ->orderBy('id')
+            ->join('buildings', 'buildings.id', '=', 'houses.building_id')
+            ->select('houses.*')
+            ->orderByRaw("CASE WHEN buildings.code IS NULL OR buildings.code = '' THEN 1 ELSE 0 END")
+            ->orderByRaw($this->integerCast('buildings.code'))
+            ->orderBy('buildings.code')
+            ->orderBy('buildings.id')
+            ->orderByRaw($this->integerCast('houses.unit'))
+            ->orderBy('houses.unit')
+            ->orderByRaw($this->integerCast('houses.room_number'))
+            ->orderBy('houses.room_number')
+            ->orderBy('houses.id')
             ->paginate($this->perPage($request));
 
         return response()->json([
