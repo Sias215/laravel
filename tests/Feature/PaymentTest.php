@@ -6,6 +6,7 @@ use App\Models\Admin;
 use App\Models\Building;
 use App\Models\FeeStandard;
 use App\Models\House;
+use App\Models\OperationLog;
 use App\Models\Payment;
 use App\Services\JwtService;
 use App\Services\ReceiptService;
@@ -475,6 +476,81 @@ class PaymentTest extends TestCase
         $this->assertSame('2026-11-30 → 2026-12-31', $allSheet->getCell('E2')->getValue());
         $this->assertSame('— → 2026-11-30', $allSheet->getCell('E3')->getValue());
         $this->assertNull($allSheet->getCell('A4')->getValue());
+    }
+
+    public function test_reprint_writes_a_log_and_leaves_the_payment_unchanged(): void
+    {
+        $building = Building::query()->create([
+            'name' => '1号楼',
+            'total_floors' => 6,
+            'status' => 1,
+        ]);
+        $house = $this->house($building->id, '101', '80');
+        $standard = FeeStandard::query()->create([
+            'name' => '物业费',
+            'type' => FeeStandard::TYPE_HOUSE,
+            'charge_method' => FeeStandard::CHARGE_AREA,
+            'unit_price' => 2,
+            'cycle' => FeeStandard::CYCLE_MONTH,
+            'status' => 1,
+        ]);
+
+        $created = $this->withToken($this->token)->postJson('/api/admin/payments', [
+            'type' => 'house',
+            'subject_id' => $house->id,
+            'fee_standard_id' => $standard->id,
+            'amount' => 160,
+            'payment_method' => 'cash',
+            'period_start' => '2026-12-01',
+            'period_end' => '2026-12-31',
+        ])->assertCreated();
+
+        $payment = Payment::query()->findOrFail($created->json('data.id'));
+        $before = [
+            'receipt_no' => $payment->receipt_no,
+            'receipt_path' => $payment->receipt_path,
+            'amount' => (string) $payment->amount,
+            'valid_until' => $payment->valid_until->toDateString(),
+            'status' => $payment->status,
+            'updated_at' => $payment->updated_at->toJSON(),
+        ];
+
+        $this->flushHeaders();
+        $this->postJson('/api/admin/payment-orders/'.$payment->id.'/print')->assertUnauthorized();
+        $this->assertSame(0, OperationLog::query()->where('action', 'print')->count());
+
+        $printed = $this->withToken($this->token)->postJson('/api/admin/payment-orders/'.$payment->id.'/print');
+        $printed->assertOk()
+            ->assertJsonPath('data.receipt_no', $payment->receipt_no)
+            ->assertJsonPath('data.receipt_url', $created->json('data.receipt_url'));
+        $this->assertStringContainsString('打印收据 '.$payment->receipt_no, (string) $printed->json('message'));
+
+        $payment->refresh();
+        $this->assertSame($before['receipt_no'], $payment->receipt_no);
+        $this->assertSame($before['receipt_path'], $payment->receipt_path);
+        $this->assertSame($before['amount'], (string) $payment->amount);
+        $this->assertSame($before['valid_until'], $payment->valid_until->toDateString());
+        $this->assertSame($before['status'], $payment->status);
+        $this->assertSame($before['updated_at'], $payment->updated_at->toJSON());
+        $this->assertDatabaseHas('operation_logs', [
+            'module' => 'payments',
+            'action' => 'print',
+            'method' => 'POST',
+            'path' => '/api/admin/payment-orders/'.$payment->id.'/print',
+        ]);
+
+        Storage::disk('local')->delete($payment->receipt_path);
+        $this->withToken($this->token)->postJson('/api/admin/payment-orders/'.$payment->id.'/print')
+            ->assertNotFound()
+            ->assertJsonPath('message', '收据文件不存在');
+        $this->assertSame(1, OperationLog::query()->where('action', 'print')->count());
+
+        Storage::disk('local')->put($payment->receipt_path, 'pdf');
+        $payment->update(['status' => Payment::STATUS_INVALID]);
+        $this->withToken($this->token)->postJson('/api/admin/payment-orders/'.$payment->id.'/print')
+            ->assertStatus(422)
+            ->assertJsonPath('message', '只能打印有效的缴费记录');
+        $this->assertSame(1, OperationLog::query()->where('action', 'print')->count());
     }
 
     private function house(int $buildingId, string $roomNumber, string $area): House

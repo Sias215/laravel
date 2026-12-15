@@ -41,6 +41,7 @@ Route::middleware(['admin.jwt', 'admin.permission', 'admin.audit'])->group(funct
     Route::apiResource('admin/buildings', BuildingController::class);
     Route::get('admin/houses/units', [HouseController::class, 'units']);
     Route::get('admin/houses/import-template', [HouseController::class, 'template']);
+    Route::get('admin/houses/export', [HouseController::class, 'export']);
     Route::post('admin/houses/import', [HouseController::class, 'import']);
     Route::apiResource('admin/houses', HouseController::class);
     Route::get('admin/vehicles/import-template', [VehicleController::class, 'template']);
@@ -58,6 +59,8 @@ Route::middleware(['admin.jwt', 'admin.permission', 'admin.audit'])->group(funct
     Route::get('admin/payment-orders/quote', [PaymentOrderController::class, 'quote']);
     Route::get('admin/payment-orders/summary', [PaymentOrderController::class, 'summary']);
     Route::get('admin/payment-orders/export', [PaymentOrderController::class, 'export']);
+    Route::post('admin/payment-orders/{payment}/print', [PaymentOrderController::class, 'printReceipt'])
+        ->missing(fn () => ApiResponse::error('缴费记录不存在', 404));
     Route::delete('admin/payment-orders/{payment}', [PaymentOrderController::class, 'destroy'])
         ->missing(fn () => ApiResponse::error('缴费记录不存在', 404));
     Route::get('admin/payment-orders', [PaymentOrderController::class, 'index']);

@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exports\HouseExport;
 use App\Exports\HouseImportTemplateExport;
 use App\Models\Building;
 use App\Models\House;
 use App\Services\HouseImporter;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,55 +20,37 @@ class HouseController extends AdminController
 {
     public function index(Request $request): JsonResponse
     {
-        $query = House::query()->with('building:id,name,total_floors,status');
-
-        if ($request->filled('building_id')) {
-            $query->where('building_id', (int) $request->input('building_id'));
-        }
-
-        if ($request->filled('building')) {
-            $name = trim((string) $request->input('building'));
-            $query->whereHas('building', function ($builder) use ($name) {
-                $builder->where('name', 'like', '%'.$this->escapeLike($name).'%');
-            });
-        }
-
-        if ($request->filled('unit')) {
-            $query->where('unit', trim((string) $request->input('unit')));
-        }
-
-        if ($request->filled('room_number')) {
-            $roomNumber = trim((string) $request->input('room_number'));
-            $query->where('room_number', 'like', '%'.$this->escapeLike($roomNumber).'%');
-        }
-
-        if ($request->filled('room_code')) {
-            $roomCode = trim((string) $request->input('room_code'));
-            $query->where('room_code', 'like', '%'.$this->escapeLike($roomCode).'%');
-        }
-
-        if ($request->filled('owner_name')) {
-            $ownerName = trim((string) $request->input('owner_name'));
-            $query->where('owner_name', 'like', '%'.$this->escapeLike($ownerName).'%');
-        }
-
-        $paginator = $query
-            ->join('buildings', 'buildings.id', '=', 'houses.building_id')
-            ->select('houses.*')
-            ->orderByRaw("CASE WHEN buildings.code IS NULL OR buildings.code = '' THEN 1 ELSE 0 END")
-            ->orderByRaw($this->integerCast('buildings.code'))
-            ->orderBy('buildings.code')
-            ->orderBy('buildings.id')
-            ->orderByRaw($this->integerCast('houses.unit'))
-            ->orderBy('houses.unit')
-            ->orderByRaw($this->integerCast('houses.room_number'))
-            ->orderBy('houses.room_number')
-            ->orderBy('houses.id')
-            ->paginate($this->perPage($request));
+        $paginator = $this->filtered($request)->paginate($this->perPage($request));
 
         return response()->json([
             'data' => $this->pageData($paginator),
         ]);
+    }
+
+    /**
+     * 按与列表相同的筛选导出。
+     */
+    public function export(Request $request): BinaryFileResponse
+    {
+        $rows = $this->filtered($request)->get()->map(fn (House $house) => [
+            $house->community_code ?? '',
+            $house->building?->name ?? '',
+            $house->unit,
+            $house->room_number,
+            $house->room_code ?? '',
+            $house->owner_name ?? '',
+            $house->owner_phone ?? '',
+            $house->area,
+            $house->storage_room_no ?? '',
+            $house->parking_space_no ?? '',
+            $house->move_in_date?->toDateString() ?? '',
+            $house->valid_until?->toDateString() ?? '',
+            $house->electric_meter ?? '',
+            $house->water_meter ?? '',
+            (int) $house->status === 1 ? '启用' : '停用',
+        ])->all();
+
+        return Excel::download(new HouseExport($rows), '房屋列表.xlsx');
     }
 
     public function units(Request $request): JsonResponse
@@ -277,6 +261,57 @@ class HouseController extends AdminController
             'parking_space_no' => $this->nullableString($input['parking_space_no'] ?? null),
             'status' => array_key_exists('status', $input) ? (int) $input['status'] : 1,
         ];
+    }
+
+    /**
+     * @return Builder<House>
+     */
+    private function filtered(Request $request): Builder
+    {
+        $query = House::query()->with('building:id,name,total_floors,status');
+
+        if ($request->filled('building_id')) {
+            $query->where('building_id', (int) $request->input('building_id'));
+        }
+
+        if ($request->filled('building')) {
+            $name = trim((string) $request->input('building'));
+            $query->whereHas('building', function ($builder) use ($name) {
+                $builder->where('name', 'like', '%'.$this->escapeLike($name).'%');
+            });
+        }
+
+        if ($request->filled('unit')) {
+            $query->where('unit', trim((string) $request->input('unit')));
+        }
+
+        if ($request->filled('room_number')) {
+            $roomNumber = trim((string) $request->input('room_number'));
+            $query->where('room_number', 'like', '%'.$this->escapeLike($roomNumber).'%');
+        }
+
+        if ($request->filled('room_code')) {
+            $roomCode = trim((string) $request->input('room_code'));
+            $query->where('room_code', 'like', '%'.$this->escapeLike($roomCode).'%');
+        }
+
+        if ($request->filled('owner_name')) {
+            $ownerName = trim((string) $request->input('owner_name'));
+            $query->where('owner_name', 'like', '%'.$this->escapeLike($ownerName).'%');
+        }
+
+        return $query
+            ->join('buildings', 'buildings.id', '=', 'houses.building_id')
+            ->select('houses.*')
+            ->orderByRaw("CASE WHEN buildings.code IS NULL OR buildings.code = '' THEN 1 ELSE 0 END")
+            ->orderByRaw($this->integerCast('buildings.code'))
+            ->orderBy('buildings.code')
+            ->orderBy('buildings.id')
+            ->orderByRaw($this->integerCast('houses.unit'))
+            ->orderBy('houses.unit')
+            ->orderByRaw($this->integerCast('houses.room_number'))
+            ->orderBy('houses.room_number')
+            ->orderBy('houses.id');
     }
 
     private function integerCast(string $column): string

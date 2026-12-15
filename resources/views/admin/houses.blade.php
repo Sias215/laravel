@@ -27,6 +27,7 @@
                 <input class="fi-input w-full sm:w-28" id="house-room-filter" placeholder="房号">
                 <input class="fi-input w-full sm:w-32" id="house-owner-filter" placeholder="业主姓名">
                 <button class="fi-btn fi-btn-gray" type="button" id="house-search">查询</button>
+                <button class="fi-btn fi-btn-gray" type="button" id="house-export">导出</button>
             </div>
         </div>
         <div class="fi-ta overflow-x-auto">

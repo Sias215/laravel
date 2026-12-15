@@ -76,4 +76,5 @@
         </div>
         <div id="order-pager"></div>
     </section>
+    <iframe id="order-print-frame" class="receipt-print-frame" title="打印收据"></iframe>
 @endsection

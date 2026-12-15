@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Maatwebsite\Excel\Facades\Excel;
@@ -257,6 +258,31 @@ class PaymentOrderController extends AdminController
             'received_amount' => $totals['received_amount'],
             'arrears_amount' => $totals['arrears_amount'],
         ]);
+    }
+
+    /**
+     * 再次打印已有收据。不改缴费记录，操作日志由审计中间件记下这次打印。
+     */
+    public function printReceipt(Payment $payment): JsonResponse
+    {
+        if ((int) $payment->status !== Payment::STATUS_VALID) {
+            return ApiResponse::error('只能打印有效的缴费记录');
+        }
+
+        if ($payment->receipt_no === null || $payment->receipt_path === null || ! Storage::disk('local')->exists($payment->receipt_path)) {
+            return ApiResponse::error('收据文件不存在', 404);
+        }
+
+        $payment->loadMorph('subject', [
+            House::class => ['building'],
+        ]);
+        $summary = ChargeSubject::summary((string) $payment->subject_type, $payment->subject);
+        $label = $summary['subject_label'] !== '' ? ' '.$summary['subject_label'] : '';
+
+        return ApiResponse::success([
+            'receipt_no' => $payment->receipt_no,
+            'receipt_url' => route('admin.payments.receipt', $payment),
+        ], '打印收据 '.$payment->receipt_no.$label);
     }
 
     /**

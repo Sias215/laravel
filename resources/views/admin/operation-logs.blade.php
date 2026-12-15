@@ -6,7 +6,7 @@
 @section('content')
     <header class="mb-6">
         <h1 class="text-2xl font-bold tracking-tight text-gray-950">操作日志</h1>
-        <p class="mt-1 text-sm text-gray-500">记录账户的新增、修改和删除。查询不会写入日志。</p>
+        <p class="mt-1 text-sm text-gray-500">记录账户的新增、修改、删除和打印。查询不会写入日志。</p>
     </header>
     <div class="fi-notice-ok" id="notice" style="display:none"></div>
     <section class="fi-section">
@@ -30,6 +30,7 @@
                     <option value="create">新增</option>
                     <option value="update">修改</option>
                     <option value="delete">删除</option>
+                    <option value="print">打印</option>
                 </select>
                 <input class="fi-input w-full sm:w-40" id="log-from" type="date">
                 <input class="fi-input w-full sm:w-40" id="log-to" type="date">

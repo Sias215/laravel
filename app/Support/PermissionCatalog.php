@@ -62,6 +62,7 @@ class PermissionCatalog
         'create' => '新增',
         'update' => '修改',
         'delete' => '删除',
+        'print' => '打印',
     ];
 
     /**
@@ -209,6 +210,12 @@ class PermissionCatalog
 
     public static function actionOf(Request $request): string
     {
+        $path = trim($request->path(), '/');
+
+        if (preg_match('#/print$#', $path)) {
+            return 'print';
+        }
+
         return match (strtoupper($request->method())) {
             'DELETE' => 'delete',
             'PUT', 'PATCH' => 'update',

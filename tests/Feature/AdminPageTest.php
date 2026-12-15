@@ -12,7 +12,7 @@ class AdminPageTest extends TestCase
         $this->get('/admin')->assertOk()->assertSee('工作台');
         $this->get('/admin/buildings')->assertOk()->assertSee('楼栋列表')->assertSee('编辑楼栋')->assertDontSee('楼栋信息');
         $this->get('/admin/buildings/create')->assertOk()->assertSee('楼栋信息')->assertDontSee('编辑楼栋');
-        $houses = $this->get('/admin/houses')->assertOk()->assertSee('房屋列表')->assertSee('编辑房屋')->assertSee('导入 Excel')->assertSee('入伙日期')->assertSee('全部单元')->assertSee('储藏室号')->assertSee('车位号')->assertDontSee('房屋信息');
+        $houses = $this->get('/admin/houses')->assertOk()->assertSee('房屋列表')->assertSee('编辑房屋')->assertSee('导入 Excel')->assertSee('导出')->assertSee('入伙日期')->assertSee('全部单元')->assertSee('储藏室号')->assertSee('车位号')->assertDontSee('房屋信息');
         $this->assertSame(1, preg_match('/<thead[\s\S]*?<\/thead>/', $houses->getContent(), $houseHead));
         $this->assertStringNotContainsString('楼层', $houseHead[0]);
         $this->assertStringContainsString('管理区', $houseHead[0]);
@@ -29,6 +29,6 @@ class AdminPageTest extends TestCase
         $this->get('/admin/arrears')->assertOk()->assertSee('欠费查询');
         $this->get('/admin/accounts')->assertOk()->assertSee('账户管理')->assertSee('新增账户')->assertSee('重置密码');
         $this->get('/admin/roles')->assertOk()->assertSee('角色权限')->assertSee('新增角色');
-        $this->get('/admin/operation-logs')->assertOk()->assertSee('操作日志')->assertSee('查询不会写入日志');
+        $this->get('/admin/operation-logs')->assertOk()->assertSee('操作日志')->assertSee('查询不会写入日志')->assertSee('打印');
     }
 }

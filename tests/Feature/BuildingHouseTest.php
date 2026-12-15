@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Admin;
 use App\Services\JwtService;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
@@ -192,6 +193,79 @@ class BuildingHouseTest extends TestCase
         $this->withToken($this->token)->getJson('/api/admin/houses')
             ->assertOk()
             ->assertJsonPath('data.pagination.total', 0);
+    }
+
+    public function test_houses_can_be_exported_with_the_same_filters(): void
+    {
+        $building = $this->withToken($this->token)->postJson('/api/admin/buildings', [
+            'name' => '8号楼',
+            'code' => '8',
+            'total_floors' => 30,
+        ])->assertCreated()->json('data');
+        $other = $this->withToken($this->token)->postJson('/api/admin/buildings', [
+            'name' => '9号楼',
+            'code' => '9',
+            'total_floors' => 6,
+        ])->assertCreated()->json('data');
+
+        $this->withToken($this->token)->postJson('/api/admin/houses', [
+            'building_id' => $building['id'],
+            'community_code' => 'xh',
+            'room_code' => '8-1-2504',
+            'unit' => '1',
+            'floor' => 25,
+            'room_number' => '2504',
+            'area' => 89.5,
+            'owner_name' => '温成龙',
+            'owner_phone' => '13800000000',
+            'move_in_date' => '2015-02-09',
+            'valid_until' => '2026-12-31',
+            'electric_meter' => 43,
+            'water_meter' => 73.5,
+            'storage_room_no' => 'C-09',
+            'parking_space_no' => 'P-09',
+        ])->assertCreated();
+        $this->withToken($this->token)->postJson('/api/admin/houses', [
+            'building_id' => $other['id'],
+            'unit' => '2',
+            'floor' => 1,
+            'room_number' => '101',
+            'area' => 60,
+            'owner_name' => '李四',
+        ])->assertCreated();
+
+        $this->flushHeaders();
+        $this->get('/api/admin/houses/export?owner_name='.rawurlencode('温'))->assertUnauthorized();
+
+        $export = $this->withToken($this->token)->get('/api/admin/houses/export?'.http_build_query([
+            'building_id' => $building['id'],
+            'unit' => '1',
+            'room_number' => '2504',
+            'owner_name' => '温',
+        ]));
+        $export->assertOk();
+        $this->assertStringContainsString(
+            rawurlencode('房屋列表.xlsx'),
+            (string) $export->headers->get('content-disposition')
+        );
+
+        $path = tempnam(sys_get_temp_dir(), 'houses');
+        file_put_contents($path, $export->streamedContent());
+        $sheet = IOFactory::load($path)->getActiveSheet();
+        $this->assertSame('管理区', $sheet->getCell('A1')->getValue());
+        $this->assertSame('状态', $sheet->getCell('O1')->getValue());
+        $this->assertSame('xh', $sheet->getCell('A2')->getValue());
+        $this->assertSame('8号楼', $sheet->getCell('B2')->getValue());
+        $this->assertSame('1', $sheet->getCell('C2')->getValue());
+        $this->assertSame('2504', $sheet->getCell('D2')->getValue());
+        $this->assertSame('8-1-2504', $sheet->getCell('E2')->getValue());
+        $this->assertSame('温成龙', $sheet->getCell('F2')->getValue());
+        $this->assertSame('C-09', $sheet->getCell('I2')->getValue());
+        $this->assertSame('P-09', $sheet->getCell('J2')->getValue());
+        $this->assertSame('2015-02-09', $sheet->getCell('K2')->getValue());
+        $this->assertSame('2026-12-31', $sheet->getCell('L2')->getValue());
+        $this->assertSame('启用', $sheet->getCell('O2')->getValue());
+        $this->assertNull($sheet->getCell('A3')->getValue());
     }
 
     public function test_house_import_creates_and_updates_from_template(): void

@@ -233,16 +233,23 @@
             select.value = [...select.options].some((option) => option.value === current) ? current : '';
         }
 
-        async function load(nextPage) {
-            page = nextPage || page;
+        function houseParams(pageNumber) {
             const params = new URLSearchParams({
-                per_page: '15',
-                page: String(page),
                 building_id: document.getElementById('house-building-filter').value,
                 unit: document.getElementById('house-unit-filter').value,
                 room_number: document.getElementById('house-room-filter').value.trim(),
                 owner_name: document.getElementById('house-owner-filter').value.trim(),
             });
+            if (pageNumber) {
+                params.set('per_page', '15');
+                params.set('page', String(pageNumber));
+            }
+            return params;
+        }
+
+        async function load(nextPage) {
+            page = nextPage || page;
+            const params = houseParams(page);
             const payload = await request('/api/admin/houses?' + params.toString());
             table.innerHTML = payload.data.list.map((item) => `
                 <tr>
@@ -319,6 +326,13 @@
             loadUnits().catch((error) => notify(error.message, true));
         });
         document.getElementById('house-search').addEventListener('click', () => load(1));
+        document.getElementById('house-export').addEventListener('click', async () => {
+            try {
+                await download('/api/admin/houses/export?' + houseParams().toString(), '房屋列表.xlsx');
+            } catch (error) {
+                notify(error.message, true);
+            }
+        });
         document.getElementById('house-template').addEventListener('click', async () => {
             try {
                 await download('/api/admin/houses/import-template', '房间客户资料导入模板.xlsx');
@@ -582,6 +596,9 @@
             const payload = await request('/api/admin/payment-orders?' + params.toString());
             const statusText = { unpaid: '未缴费', paid: '已缴费' };
             table.innerHTML = payload.data.list.map((item) => {
+                const print = item.status === 'paid'
+                    ? `<button type="button" class="fi-btn fi-btn-gray" data-print-order="${item.id}">打印</button>`
+                    : '';
                 const remove = item.status === 'paid' && can('payments.delete')
                     ? `<button type="button" class="fi-btn fi-btn-danger" data-void-order="${item.id}">删除</button>`
                     : '';
@@ -595,10 +612,15 @@
                     <td>${esc(item.amount)}</td>
                     <td>${esc(statusText[item.status] || item.status)}</td>
                     <td>${textOrDash(item.paid_at)}</td>
-                    <td>${remove}</td>
+                    <td><div class="flex flex-wrap gap-2">${print}${remove}</div></td>
                 </tr>
             `;
             }).join('') || emptyRow(9, status === 'paid' ? '还没有已缴费订单' : '还没有未缴费订单');
+            table.querySelectorAll('[data-print-order]').forEach((button) => {
+                button.addEventListener('click', () => {
+                    printOrder(button).catch((error) => notify(error.message, true));
+                });
+            });
             table.querySelectorAll('[data-void-order]').forEach((button) => {
                 button.addEventListener('click', async () => {
                     if (!window.confirm('删除后这笔缴费会变为无效，有效期会退回缴费前。只能删除该对象最近一条。确定删除？')) return;
@@ -633,6 +655,49 @@
             }
         });
         document.getElementById('summary-search').addEventListener('click', () => loadSummary().catch((error) => notify(error.message, true)));
+
+        const printFrame = document.getElementById('order-print-frame');
+        let printUrl = '';
+
+        async function printOrder(button) {
+            button.disabled = true;
+            try {
+                const payload = await request('/api/admin/payment-orders/' + button.dataset.printOrder + '/print', { method: 'POST' });
+                const response = await fetch(payload.data.receipt_url, {
+                    headers: { Authorization: 'Bearer ' + localStorage.getItem('admin_token') },
+                });
+                if (response.status === 401) {
+                    localStorage.removeItem('admin_token');
+                    window.location.replace('/admin/login');
+                    return;
+                }
+                if (!response.ok) {
+                    const body = await response.json().catch(() => ({}));
+                    throw new Error(body.message || '收据加载失败');
+                }
+                const blob = await response.blob();
+                if (printUrl) URL.revokeObjectURL(printUrl);
+                printUrl = URL.createObjectURL(blob);
+                await new Promise((resolve) => {
+                    let settled = false;
+                    const done = () => {
+                        if (settled) return;
+                        settled = true;
+                        resolve();
+                    };
+                    printFrame.onload = () => window.setTimeout(done, 400);
+                    printFrame.src = printUrl;
+                    window.setTimeout(done, 2000);
+                });
+                if (printFrame.contentWindow) {
+                    printFrame.contentWindow.focus();
+                    printFrame.contentWindow.print();
+                }
+            } finally {
+                button.disabled = false;
+            }
+        }
+
         await loadSummary();
         await load(1);
     }
