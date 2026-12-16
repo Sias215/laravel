@@ -27,6 +27,7 @@ class PaymentController extends AdminController
                 $request->integer('subject_id'),
                 $request->integer('fee_standard_id'),
                 (string) $request->validated('amount'),
+                $request->filled('payable_amount') ? (string) $request->validated('payable_amount') : null,
                 (string) $request->validated('payment_method'),
                 $request->validated('remark'),
                 $admin instanceof Admin ? $admin : null,

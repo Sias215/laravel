@@ -140,7 +140,9 @@ class ReceiptService
         $areaText = $area === null || $area === '' ? null : (string) $area;
         $payable = $this->money((string) $payment->amount);
 
-        if ($standard !== null && $payment->period_start !== null && $payment->valid_until !== null) {
+        if ($payment->payable_amount !== null && $payment->payable_amount !== '') {
+            $payable = $this->money((string) $payment->payable_amount);
+        } elseif ($standard !== null && $payment->period_start !== null && $payment->valid_until !== null) {
             $payable = $this->charges->forPeriod($standard, $areaText, $payment->period_start, $payment->valid_until);
         }
 

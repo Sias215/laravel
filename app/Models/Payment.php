@@ -19,6 +19,7 @@ CREATE TABLE `payments` (
   `period_start` date DEFAULT NULL COMMENT '收费开始',
   `admin_id` bigint unsigned DEFAULT NULL COMMENT '经办人',
   `amount` decimal(12,2) NOT NULL COMMENT '实收金额',
+  `payable_amount` decimal(12,2) DEFAULT NULL COMMENT '应收金额，空则按收费标准折算',
   `payment_method` varchar(20) NOT NULL COMMENT '支付方式：cash现金 wechat微信 alipay支付宝 bank银行转账 other其他 cs_wechat客服微信 card刷卡 corporate公户',
   `paid_at` timestamp NOT NULL COMMENT '缴费时间',
   `remark` varchar(255) DEFAULT NULL COMMENT '备注',
@@ -86,6 +87,7 @@ class Payment extends Model
         'period_start',
         'admin_id',
         'amount',
+        'payable_amount',
         'payment_method',
         'paid_at',
         'remark',
@@ -121,6 +123,7 @@ class Payment extends Model
             'period_start' => 'date:Y-m-d',
             'admin_id' => 'integer',
             'amount' => 'decimal:2',
+            'payable_amount' => 'decimal:2',
             'paid_at' => 'datetime',
             'status' => 'integer',
         ];

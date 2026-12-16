@@ -1021,6 +1021,10 @@
             }
             try {
                 await quotePromise;
+                if (!payable.value || Number(payable.value) <= 0) {
+                    notify('请输入应收金额', true);
+                    return;
+                }
                 const payload = await request('/api/admin/payments', {
                     method: 'POST',
                     body: JSON.stringify({
@@ -1028,6 +1032,7 @@
                         subject_id: subjectId,
                         fee_standard_id: Number(standardId),
                         amount: Number(amount.value),
+                        payable_amount: Number(payable.value),
                         payment_method: document.getElementById('pay-method').value,
                         remark: document.getElementById('pay-remark').value.trim() || null,
                         period_start: periodStart.value,

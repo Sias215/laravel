@@ -26,6 +26,7 @@ class PaymentService
         int $subjectId,
         int $feeStandardId,
         string $amount,
+        ?string $payableAmount,
         string $method,
         ?string $remark,
         ?Admin $admin,
@@ -33,6 +34,7 @@ class PaymentService
         string $periodEnd,
     ): Payment {
         $amount = $this->money($amount);
+        $payableAmount = $payableAmount === null || $payableAmount === '' ? null : $this->money($payableAmount);
         $periodStart = Carbon::parse($periodStart, 'Asia/Shanghai')->toDateString();
         $periodEnd = Carbon::parse($periodEnd, 'Asia/Shanghai')->toDateString();
 
@@ -40,7 +42,7 @@ class PaymentService
             throw new PaymentException('收费结束不能早于收费开始');
         }
 
-        return DB::transaction(function () use ($subjectType, $subjectId, $feeStandardId, $amount, $method, $remark, $admin, $periodStart, $periodEnd) {
+        return DB::transaction(function () use ($subjectType, $subjectId, $feeStandardId, $amount, $payableAmount, $method, $remark, $admin, $periodStart, $periodEnd) {
             $subject = $this->lockSubject($subjectType, $subjectId);
             $standard = FeeStandard::query()->whereKey($feeStandardId)->lockForUpdate()->first();
 
@@ -76,6 +78,7 @@ class PaymentService
                 'period_start' => $periodStart,
                 'admin_id' => $admin?->id,
                 'amount' => $amount,
+                'payable_amount' => $payableAmount,
                 'payment_method' => $method,
                 'paid_at' => now(),
                 'remark' => $remark,

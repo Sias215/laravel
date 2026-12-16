@@ -478,6 +478,57 @@ class PaymentTest extends TestCase
         $this->assertNull($allSheet->getCell('A4')->getValue());
     }
 
+    public function test_payable_amount_can_be_overridden_on_the_receipt(): void
+    {
+        $building = Building::query()->create([
+            'name' => '1号楼',
+            'total_floors' => 6,
+            'status' => 1,
+        ]);
+        $house = $this->house($building->id, '201', '80');
+        $standard = FeeStandard::query()->create([
+            'name' => '物业费',
+            'type' => FeeStandard::TYPE_HOUSE,
+            'charge_method' => FeeStandard::CHARGE_AREA,
+            'unit_price' => 2,
+            'cycle' => FeeStandard::CYCLE_MONTH,
+            'status' => 1,
+        ]);
+
+        $this->withToken($this->token)->postJson('/api/admin/payments', [
+            'type' => 'house',
+            'subject_id' => $house->id,
+            'fee_standard_id' => $standard->id,
+            'amount' => 80,
+            'payable_amount' => 0,
+            'payment_method' => 'cash',
+            'period_start' => '2026-12-01',
+            'period_end' => '2026-12-31',
+        ])->assertStatus(422)->assertJsonPath('message', '应收金额必须大于 0');
+
+        $created = $this->withToken($this->token)->postJson('/api/admin/payments', [
+            'type' => 'house',
+            'subject_id' => $house->id,
+            'fee_standard_id' => $standard->id,
+            'amount' => 80,
+            'payable_amount' => 99.5,
+            'payment_method' => 'cash',
+            'period_start' => '2026-12-01',
+            'period_end' => '2026-12-31',
+        ])->assertCreated()
+            ->assertJsonPath('data.amount', '80.00')
+            ->assertJsonPath('data.payable_amount', '99.50');
+
+        $payment = Payment::query()->findOrFail($created->json('data.id'));
+        $payment->load(['admin', 'feeStandard']);
+        $payment->loadMorph('subject', [House::class => ['building']]);
+        $viewData = new \ReflectionMethod(ReceiptService::class, 'viewData');
+        $receipt = $viewData->invoke(app(ReceiptService::class), $payment, $created->json('data.receipt_no'), resource_path('fonts/NotoSansSC-Regular.ttf'));
+        $this->assertSame('99.50', $receipt['lines'][0]['payable']);
+        $this->assertSame('99.50', $receipt['payable']);
+        $this->assertSame('80.00', $receipt['received']);
+    }
+
     public function test_reprint_writes_a_log_and_leaves_the_payment_unchanged(): void
     {
         $building = Building::query()->create([
