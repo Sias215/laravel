@@ -2,7 +2,13 @@
     const { esc, request, fetchAll, download, notify, cents } = window.Admin;
 
     const feeTypes = { house: '房屋', vehicle: '车辆', storefront: '门面房' };
-    const chargeMethods = { area: '按面积', fixed: '固定金额' };
+    const chargeMethods = { area: '按面积', fixed: '固定金额', electric: '按电表差额', water: '按水表差额' };
+    const chargeMethodsByType = {
+        house: ['area', 'electric', 'water'],
+        storefront: ['area'],
+        vehicle: ['fixed'],
+    };
+    const unitPriceLabels = { area: '单价（元/平方米）', electric: '单价（元/度）', water: '单价（元/吨）' };
     const payMethods = { cash: '现金', wechat: '微信', alipay: '支付宝', bank: '银行转账', cs_wechat: '客服微信', card: '刷卡', corporate: '公户', other: '其他' };
 
     function statusText(status) {
@@ -398,27 +404,35 @@
 
     function bindFeeAmount(form) {
         function toggle() {
-            const vehicle = form.type.value === 'vehicle';
-            form.charge_method.value = vehicle ? 'fixed' : 'area';
-            form.querySelector('[data-unit-price]').hidden = vehicle;
-            form.querySelector('[data-fixed-amount]').hidden = !vehicle;
+            const methods = chargeMethodsByType[form.type.value] || ['area'];
+            const current = methods.includes(form.charge_method.value) ? form.charge_method.value : methods[0];
+            form.charge_method.innerHTML = methods.map((method) => `<option value="${method}">${chargeMethods[method]}</option>`).join('');
+            form.charge_method.value = current;
+            const fixed = current === 'fixed';
+            form.querySelector('[data-unit-price]').hidden = fixed;
+            form.querySelector('[data-fixed-amount]').hidden = !fixed;
+            const priceLabel = form.querySelector('[data-unit-price]');
+            if (priceLabel && unitPriceLabels[current]) {
+                priceLabel.childNodes[0].textContent = unitPriceLabels[current];
+            }
         }
         form.type.addEventListener('change', toggle);
+        form.charge_method.addEventListener('change', toggle);
         toggle();
         return toggle;
     }
 
     function feePayload(form) {
         const idInput = form.querySelector('[name="id"]');
-        const vehicle = form.type.value === 'vehicle';
+        const fixed = form.charge_method.value === 'fixed';
         return {
             id: idInput ? idInput.value : '',
             body: {
                 name: form.name.value.trim(),
                 type: form.type.value,
-                charge_method: vehicle ? 'fixed' : 'area',
-                unit_price: vehicle ? null : Number(form.unit_price.value),
-                fixed_amount: vehicle ? Number(form.fixed_amount.value) : null,
+                charge_method: form.charge_method.value,
+                unit_price: fixed ? null : Number(form.unit_price.value),
+                fixed_amount: fixed ? Number(form.fixed_amount.value) : null,
                 status: Number(form.status.value),
             },
         };

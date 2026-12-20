@@ -87,6 +87,25 @@ class FeeStandardTest extends TestCase
             ->assertJsonPath('data.unit_price', '4.50');
 
         $this->withToken($this->token)->postJson('/api/admin/fee-standards', [
+            'name' => '住宅电费',
+            'type' => 'house',
+            'charge_method' => 'electric',
+            'unit_price' => 0.62,
+        ])->assertCreated()
+            ->assertJsonPath('data.charge_method', 'electric')
+            ->assertJsonPath('data.unit_price', '0.62')
+            ->assertJsonPath('data.fixed_amount', null);
+
+        $this->withToken($this->token)->postJson('/api/admin/fee-standards', [
+            'name' => '住宅水费',
+            'type' => 'house',
+            'charge_method' => 'water',
+            'unit_price' => 3.5,
+        ])->assertCreated()
+            ->assertJsonPath('data.charge_method', 'water')
+            ->assertJsonPath('data.unit_price', '3.50');
+
+        $this->withToken($this->token)->postJson('/api/admin/fee-standards', [
             'name' => '旧类型',
             'type' => 'property',
             'unit_price' => 1,

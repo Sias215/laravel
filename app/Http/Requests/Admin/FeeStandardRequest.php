@@ -4,6 +4,7 @@ namespace App\Http\Requests\Admin;
 
 use App\Models\FeeStandard;
 use App\Support\ApiResponse;
+use App\Support\ChargeRule;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -17,23 +18,22 @@ class FeeStandardRequest extends FormRequest
     }
 
     /**
-     * 房屋和门面房固定按面积，车辆固定按每月金额。
+     * 未传计费方式时，按关联对象的默认规则。车辆只有固定金额，门面房只有按面积。
      */
     protected function prepareForValidation(): void
     {
-        if ($this->input('type') === FeeStandard::TYPE_VEHICLE) {
-            $this->merge([
-                'charge_method' => FeeStandard::CHARGE_FIXED,
-                'unit_price' => null,
-            ]);
+        $type = (string) $this->input('type');
+        $method = (string) $this->input('charge_method', '');
+
+        if ($method === '' || ! ChargeRule::allows($type, $method)) {
+            $method = ChargeRule::defaultFor($type);
         }
 
-        if (in_array($this->input('type'), [FeeStandard::TYPE_HOUSE, FeeStandard::TYPE_STOREFRONT], true)) {
-            $this->merge([
-                'charge_method' => FeeStandard::CHARGE_AREA,
-                'fixed_amount' => null,
-            ]);
-        }
+        $this->merge([
+            'charge_method' => $method,
+            'unit_price' => ChargeRule::usesFixedAmount($method) ? null : $this->input('unit_price'),
+            'fixed_amount' => ChargeRule::usesFixedAmount($method) ? $this->input('fixed_amount') : null,
+        ]);
 
         if (! $this->exists('cycle')) {
             $this->merge(['cycle' => FeeStandard::CYCLE_MONTH]);
@@ -63,23 +63,20 @@ class FeeStandardRequest extends FormRequest
                 FeeStandard::TYPE_VEHICLE,
                 FeeStandard::TYPE_STOREFRONT,
             ])],
-            'charge_method' => ['required', 'string', Rule::in([
-                FeeStandard::CHARGE_AREA,
-                FeeStandard::CHARGE_FIXED,
-            ])],
+            'charge_method' => ['required', 'string', Rule::in(ChargeRule::methods())],
             'unit_price' => [
                 'nullable',
                 'numeric',
                 'min:0',
                 'max:99999999.99',
-                Rule::requiredIf(fn () => $this->input('charge_method') === FeeStandard::CHARGE_AREA),
+                Rule::requiredIf(fn () => ! ChargeRule::usesFixedAmount((string) $this->input('charge_method'))),
             ],
             'fixed_amount' => [
                 'nullable',
                 'numeric',
                 'min:0',
                 'max:99999999.99',
-                Rule::requiredIf(fn () => $this->input('charge_method') === FeeStandard::CHARGE_FIXED),
+                Rule::requiredIf(fn () => ChargeRule::usesFixedAmount((string) $this->input('charge_method'))),
             ],
             'cycle' => ['required', 'string', Rule::in([FeeStandard::CYCLE_MONTH])],
             'status' => ['required', 'integer', Rule::in([0, 1])],
@@ -98,7 +95,7 @@ class FeeStandardRequest extends FormRequest
             'type.required' => '请选择关联对象',
             'type.in' => '关联对象只能是房屋、车辆或门面房',
             'charge_method.required' => '请选择计费方式',
-            'charge_method.in' => '计费方式不正确',
+            'charge_method.in' => '计费方式只能是按面积、固定金额、电表差额或水表差额',
             'unit_price.required' => '请输入单价',
             'unit_price.numeric' => '单价必须是数字',
             'unit_price.min' => '单价不能小于 0',

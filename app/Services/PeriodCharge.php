@@ -4,17 +4,19 @@ namespace App\Services;
 
 use App\Exceptions\PaymentException;
 use App\Models\FeeStandard;
+use App\Support\ChargeRule;
 use App\Support\Decimal;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Model;
 
 class PeriodCharge
 {
     /**
-     * 按收费时段折算应收。整段加总后再四舍五入到分。
-     * 结束日等于开始日加若干个月再减一天时，按整月固定费用计算，例如 12 月 2 日到 1 月 1 日算一个月。
-     * 其他时段按各月每天价格乘以该月缴费天数相加。
+     * 按收费规则计算应收。
+     * 按月的费用：结束日等于开始日加若干个月再减一天时按整月，否则按各月天数折算。
+     * 抄表差额按最近读数减底数，再乘单价，不按月份折算。
      */
-    public function forPeriod(FeeStandard $standard, ?string $area, Carbon $start, Carbon $end): string
+    public function forPeriod(FeeStandard $standard, Model $subject, Carbon $start, Carbon $end): string
     {
         $start = $start->copy()->startOfDay();
         $end = $end->copy()->startOfDay();
@@ -23,16 +25,16 @@ class PeriodCharge
             return '0.00';
         }
 
-        $monthly = $this->exactMonthly($standard, $area);
+        $base = ChargeRule::requireBaseAmount($standard, $subject);
 
-        if ($monthly === null) {
-            throw new PaymentException($this->missingPriceMessage($standard));
+        if (! ChargeRule::periodic((string) $standard->charge_method)) {
+            return $this->roundMoney($base);
         }
 
         $months = $this->wholeMonths($start, $end);
 
         if ($months !== null) {
-            return $this->roundMoney(Decimal::mul($monthly, (string) $months, 8));
+            return $this->roundMoney(Decimal::mul($base, (string) $months, 8));
         }
 
         $cursor = $start->copy()->startOfMonth();
@@ -46,7 +48,7 @@ class PeriodCharge
             $overlapEnd = $end->lessThan($monthEnd) ? $end->copy() : $monthEnd;
             $days = (int) $overlapStart->diffInDays($overlapEnd) + 1;
             $daysInMonth = $monthStart->daysInMonth;
-            $share = Decimal::div(Decimal::mul($monthly, (string) $days, 8), (string) $daysInMonth, 8);
+            $share = Decimal::div(Decimal::mul($base, (string) $days, 8), (string) $daysInMonth, 8);
             $exact = Decimal::add($exact, $share, 8);
             $cursor->addMonth();
         }
@@ -75,43 +77,13 @@ class PeriodCharge
     }
 
     /**
-     * 一整月的应收。缺少面积或单价时返回 null，调用方自行跳过。
+     * 一笔基础应收。按月费用是一个月，抄表差额是当前用量。算不出来时返回 null。
      */
-    public function fullMonth(FeeStandard $standard, ?string $area): ?string
+    public function fullMonth(FeeStandard $standard, Model $subject): ?string
     {
-        $monthly = $this->exactMonthly($standard, $area);
+        $base = ChargeRule::baseAmount($standard, $subject);
 
-        return $monthly === null ? null : $this->roundMoney($monthly);
-    }
-
-    private function exactMonthly(FeeStandard $standard, ?string $area): ?string
-    {
-        if ($standard->charge_method === FeeStandard::CHARGE_AREA) {
-            if ($area === null || $area === '' || $standard->unit_price === null) {
-                return null;
-            }
-
-            return Decimal::mul($area, (string) $standard->unit_price, 8);
-        }
-
-        if ($standard->charge_method === FeeStandard::CHARGE_FIXED) {
-            if ($standard->fixed_amount === null) {
-                return null;
-            }
-
-            return Decimal::add((string) $standard->fixed_amount, '0', 8);
-        }
-
-        return null;
-    }
-
-    private function missingPriceMessage(FeeStandard $standard): string
-    {
-        if ($standard->charge_method === FeeStandard::CHARGE_AREA) {
-            return '缺少计费面积或单价';
-        }
-
-        return '收费标准缺少固定金额';
+        return $base === null ? null : $this->roundMoney($base);
     }
 
     /**
@@ -125,4 +97,4 @@ class PeriodCharge
 
         return ($negative ? '-' : '').$rounded;
     }
-};
+}

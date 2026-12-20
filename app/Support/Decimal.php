@@ -16,6 +16,15 @@ class Decimal
         return self::truncate(((float) $left) + ((float) $right), $scale);
     }
 
+    public static function sub(string $left, string $right, int $scale): string
+    {
+        if (function_exists('bcsub')) {
+            return bcsub($left, $right, $scale);
+        }
+
+        return self::truncate(((float) $left) - ((float) $right), $scale);
+    }
+
     public static function mul(string $left, string $right, int $scale): string
     {
         if (function_exists('bcmul')) {

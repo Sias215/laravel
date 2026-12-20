@@ -11,6 +11,7 @@ use App\Services\FeeCoverage;
 use App\Services\PaymentService;
 use App\Services\PeriodCharge;
 use App\Support\ApiResponse;
+use App\Support\ChargeRule;
 use App\Support\ChargeSubject;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -185,7 +186,7 @@ class PaymentOrderController extends AdminController
         try {
             $amount = $charges->forPeriod(
                 $standard,
-                $this->area($subject),
+                $subject,
                 Carbon::parse((string) $request->input('period_start')),
                 Carbon::parse((string) $request->input('period_end')),
             );
@@ -405,12 +406,23 @@ class PaymentOrderController extends AdminController
             return null;
         }
 
-        $query = $class::query()->orderBy(ChargeSubject::validityAttribute($standard->type))->orderBy('id');
+        $query = $class::query()->orderBy('id');
 
         if ($standard->type === FeeStandard::TYPE_HOUSE) {
             $query->with('building')->where('status', 1);
         }
 
+        if (! ChargeRule::periodic((string) $standard->charge_method)) {
+            $paidIds = $coverage->paidSubjectIds($standard, $filters['start'], $filters['end']);
+
+            if ($paidIds !== []) {
+                $query->whereNotIn('id', $paidIds);
+            }
+
+            return $query;
+        }
+
+        $query->orderBy(ChargeSubject::validityAttribute($standard->type));
         $start = $filters['start']?->toDateString();
         $end = $filters['end']?->toDateString();
 
@@ -435,7 +447,7 @@ class PaymentOrderController extends AdminController
             'name' => $summary['name'],
             'fee_name' => $standard?->name ?? '',
             'validity_label' => $validUntil ?? '—',
-            'amount' => $standard === null ? null : $charges->fullMonth($standard, $this->area($subject)),
+            'amount' => $standard === null ? null : $charges->fullMonth($standard, $subject),
             'status' => 'unpaid',
             'paid_at' => null,
         ];

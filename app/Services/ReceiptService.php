@@ -6,6 +6,7 @@ use App\Exceptions\PaymentException;
 use App\Models\FeeStandard;
 use App\Models\House;
 use App\Models\Payment;
+use App\Support\ChargeRule;
 use App\Support\ChargeSubject;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\Storage;
@@ -136,37 +137,42 @@ class ReceiptService
         $standard = $payment->feeStandard;
         $start = $payment->period_start ?? $payment->paid_at;
         $end = $payment->valid_until ?? $payment->paid_at;
-        $area = $payment->subject?->getAttribute('area');
-        $areaText = $area === null || $area === '' ? null : (string) $area;
         $payable = $this->money((string) $payment->amount);
 
         if ($payment->payable_amount !== null && $payment->payable_amount !== '') {
             $payable = $this->money((string) $payment->payable_amount);
-        } elseif ($standard !== null && $payment->period_start !== null && $payment->valid_until !== null) {
-            $payable = $this->charges->forPeriod($standard, $areaText, $payment->period_start, $payment->valid_until);
+        } elseif ($standard !== null && $payment->subject !== null && $payment->period_start !== null && $payment->valid_until !== null) {
+            $payable = $this->charges->forPeriod($standard, $payment->subject, $payment->period_start, $payment->valid_until);
         }
 
-        $usage = $this->usage($standard, $areaText);
+        $usage = $this->usage($standard, $payment->subject);
         $unitPrice = $this->unitPrice($standard);
+        $method = (string) ($standard?->charge_method ?? '');
+        $quantityUnit = ChargeRule::unit($method);
+        $priceUnit = ChargeRule::periodic($method)
+            ? '元/'.($quantityUnit !== '' ? $quantityUnit.'/' : '').'月'
+            : '元/'.$quantityUnit;
 
         return [[
             'name' => $standard?->name ?? '费用',
             'period' => $start->format('Ymd').'-'.$end->format('Ymd'),
-            'usage' => $usage === '' ? '' : $usage.'（㎡）',
-            'unit_price' => $unitPrice === '' ? '' : $unitPrice.'元/㎡/月',
+            'usage' => $usage === '' || $quantityUnit === '' ? $usage : $usage.'（'.$quantityUnit.'）',
+            'unit_price' => $unitPrice === '' || $quantityUnit === '' && ! ChargeRule::periodic($method) ? $unitPrice : $unitPrice.$priceUnit,
             'payable' => $payable,
             'late_fee' => '0.00',
             'received' => $this->grouped($this->money((string) $payment->amount)),
         ]];
     }
 
-    private function usage(?FeeStandard $standard, ?string $area): string
+    private function usage(?FeeStandard $standard, mixed $subject): string
     {
-        if ($standard?->charge_method === FeeStandard::CHARGE_AREA && $area !== null) {
-            return $this->money($area);
+        if ($standard === null || ! $subject instanceof \Illuminate\Database\Eloquent\Model) {
+            return '';
         }
 
-        return '';
+        $quantity = ChargeRule::quantity($standard, $subject);
+
+        return $quantity === null ? '' : $this->money($quantity);
     }
 
     private function unitPrice(?FeeStandard $standard): string
@@ -175,7 +181,7 @@ class ReceiptService
             return '';
         }
 
-        $price = $standard->charge_method === FeeStandard::CHARGE_FIXED
+        $price = ChargeRule::usesFixedAmount((string) $standard->charge_method)
             ? $standard->fixed_amount
             : $standard->unit_price;
 

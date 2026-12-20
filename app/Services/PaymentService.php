@@ -6,6 +6,7 @@ use App\Exceptions\PaymentException;
 use App\Models\Admin;
 use App\Models\FeeStandard;
 use App\Models\Payment;
+use App\Support\ChargeRule;
 use App\Support\ChargeSubject;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
@@ -58,16 +59,19 @@ class PaymentService
                 throw new PaymentException('收费标准已停用');
             }
 
-            $this->charges->forPeriod($standard, $this->area($subject), Carbon::parse($periodStart), Carbon::parse($periodEnd));
+            $this->charges->forPeriod($standard, $subject, Carbon::parse($periodStart), Carbon::parse($periodEnd));
 
             $column = ChargeSubject::validityAttribute($subjectType);
             $previous = ChargeSubject::readValidity($subject);
+            $periodic = ChargeRule::periodic((string) $standard->charge_method);
 
-            if ($previous !== null && $periodEnd <= $previous) {
-                throw new PaymentException('缴费后有效期必须晚于当前有效期');
+            if ($periodic) {
+                if ($previous !== null && $periodEnd <= $previous) {
+                    throw new PaymentException('缴费后有效期必须晚于当前有效期');
+                }
+
+                $subject->update([$column => $periodEnd]);
             }
-
-            $subject->update([$column => $periodEnd]);
 
             $payment = Payment::query()->create([
                 'subject_type' => $subjectType,
@@ -108,7 +112,10 @@ class PaymentService
                 throw new PaymentException('只能删除有效的缴费记录');
             }
 
-            if ($locked->valid_until === null) {
+            $locked->load('feeStandard:id,charge_method');
+            $periodic = $locked->feeStandard === null || ChargeRule::periodic((string) $locked->feeStandard->charge_method);
+
+            if ($periodic && $locked->valid_until === null) {
                 throw new PaymentException('这条缴费没有有效期，不能回退');
             }
 
@@ -125,16 +132,19 @@ class PaymentService
                 throw new PaymentException('只能删除该对象最近一条缴费');
             }
 
-            $current = ChargeSubject::readValidity($subject);
-            $restored = $locked->valid_until->toDateString();
+            if ($periodic) {
+                $current = ChargeSubject::readValidity($subject);
+                $restored = $locked->valid_until->toDateString();
 
-            if ($current !== $restored) {
-                throw new PaymentException('有效期已变动，不能回退');
+                if ($current !== $restored) {
+                    throw new PaymentException('有效期已变动，不能回退');
+                }
+
+                $column = ChargeSubject::validityAttribute((string) $locked->subject_type);
+                $previous = $locked->previous_valid_until?->toDateString();
+                $subject->update([$column => $previous]);
             }
 
-            $column = ChargeSubject::validityAttribute((string) $locked->subject_type);
-            $previous = $locked->previous_valid_until?->toDateString();
-            $subject->update([$column => $previous]);
             $locked->update(['status' => Payment::STATUS_INVALID]);
         });
     }

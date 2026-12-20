@@ -6,6 +6,7 @@ use App\Models\FeeStandard;
 use App\Models\House;
 use App\Models\Storefront;
 use App\Models\Vehicle;
+use App\Support\ChargeRule;
 use App\Support\ChargeSubject;
 use App\Support\Decimal;
 use Illuminate\Database\Eloquent\Model;
@@ -120,7 +121,11 @@ class ArrearsQuery
             $amount = '0.00';
 
             foreach ($standards->get($type, collect()) as $standard) {
-                $monthly = $this->charges->fullMonth($standard, $this->area($subject));
+                if (! ChargeRule::periodic((string) $standard->charge_method) || ! $subject instanceof Model) {
+                    continue;
+                }
+
+                $monthly = $this->charges->fullMonth($standard, $subject);
 
                 if ($monthly === null) {
                     continue;

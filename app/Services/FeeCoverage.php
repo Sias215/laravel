@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Models\FeeStandard;
 use App\Models\House;
+use App\Models\Payment;
 use App\Models\Storefront;
 use App\Models\Vehicle;
+use App\Support\ChargeRule;
 use App\Support\ChargeSubject;
 use App\Support\Decimal;
 use Carbon\Carbon;
@@ -47,10 +49,28 @@ class FeeCoverage
         $received = '0.00';
         $arrears = '0.00';
 
+        $paidIds = ChargeRule::periodic((string) $standard->charge_method)
+            ? []
+            : $this->paidSubjectIds(
+                $standard,
+                Carbon::create($year, $month, 1, 0, 0, 0, 'Asia/Shanghai')->startOfDay(),
+                Carbon::create($year, $month, 1, 0, 0, 0, 'Asia/Shanghai')->endOfMonth()->startOfDay(),
+            );
+
         foreach ($this->subjects($standard) as $subject) {
-            $amount = $this->charges->fullMonth($standard, $this->area($subject));
+            $amount = $this->charges->fullMonth($standard, $subject);
 
             if ($amount === null) {
+                continue;
+            }
+
+            if (! ChargeRule::periodic((string) $standard->charge_method)) {
+                if (in_array((int) $subject->getKey(), $paidIds, true)) {
+                    $received = $this->add($received, $amount);
+                } else {
+                    $arrears = $this->add($arrears, $amount);
+                }
+
                 continue;
             }
 
@@ -103,11 +123,36 @@ class FeeCoverage
         };
     }
 
-    private function area(Model $subject): ?string
+    /**
+     * 抄表类费用在这段日期里已经缴过的对象。
+     *
+     * @return list<int>
+     */
+    public function paidSubjectIds(FeeStandard $standard, ?Carbon $start, ?Carbon $end): array
     {
-        $area = $subject->getAttribute('area');
+        $query = Payment::query()
+            ->where('fee_standard_id', $standard->id)
+            ->where('subject_type', $standard->type)
+            ->where('status', Payment::STATUS_VALID);
 
-        return $area === null || $area === '' ? null : (string) $area;
+        if ($start !== null && $end !== null) {
+            $query->where(function ($inner) use ($start, $end): void {
+                $inner->where(function ($period) use ($start, $end): void {
+                    $period->whereNotNull('period_start')
+                        ->whereNotNull('valid_until')
+                        ->whereDate('period_start', '<=', $end->toDateString())
+                        ->whereDate('valid_until', '>=', $start->toDateString());
+                })->orWhere(function ($paid) use ($start, $end): void {
+                    $paid->whereNull('period_start')
+                        ->whereBetween('paid_at', [
+                            $start->copy()->utc(),
+                            $end->copy()->endOfDay()->utc(),
+                        ]);
+                });
+            });
+        }
+
+        return $query->pluck('subject_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
     }
 
     private function add(string $left, string $right): string
