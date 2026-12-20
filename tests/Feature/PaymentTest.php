@@ -108,6 +108,30 @@ class PaymentTest extends TestCase
             'period_end' => '2026-01-15',
         ]))->assertOk()->assertJsonPath('data.amount', '77.42');
 
+        $this->withToken($this->token)->getJson('/api/admin/payment-orders/quote?'.http_build_query([
+            'type' => 'house',
+            'subject_id' => $house->id,
+            'fee_standard_id' => $standard->id,
+            'period_start' => '2026-12-02',
+            'period_end' => '2027-01-01',
+        ]))->assertOk()->assertJsonPath('data.amount', '160.00');
+
+        $this->withToken($this->token)->getJson('/api/admin/payment-orders/quote?'.http_build_query([
+            'type' => 'house',
+            'subject_id' => $house->id,
+            'fee_standard_id' => $standard->id,
+            'period_start' => '2026-01-15',
+            'period_end' => '2026-02-14',
+        ]))->assertOk()->assertJsonPath('data.amount', '160.00');
+
+        $this->withToken($this->token)->getJson('/api/admin/payment-orders/quote?'.http_build_query([
+            'type' => 'house',
+            'subject_id' => $house->id,
+            'fee_standard_id' => $standard->id,
+            'period_start' => '2026-12-02',
+            'period_end' => '2027-01-15',
+        ]))->assertOk()->assertJsonPath('data.amount', '232.26');
+
         $response = $this->withToken($this->token)->postJson('/api/admin/payments', [
             'type' => 'house',
             'subject_id' => $house->id,

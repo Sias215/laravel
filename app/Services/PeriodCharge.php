@@ -11,7 +11,8 @@ class PeriodCharge
 {
     /**
      * 按收费时段折算应收。整段加总后再四舍五入到分。
-     * 不满整月按天数占当月天数的比例计算。
+     * 结束日等于开始日加若干个月再减一天时，按整月固定费用计算，例如 12 月 2 日到 1 月 1 日算一个月。
+     * 其他时段按各月每天价格乘以该月缴费天数相加。
      */
     public function forPeriod(FeeStandard $standard, ?string $area, Carbon $start, Carbon $end): string
     {
@@ -26,6 +27,12 @@ class PeriodCharge
 
         if ($monthly === null) {
             throw new PaymentException($this->missingPriceMessage($standard));
+        }
+
+        $months = $this->wholeMonths($start, $end);
+
+        if ($months !== null) {
+            return $this->roundMoney(Decimal::mul($monthly, (string) $months, 8));
         }
 
         $cursor = $start->copy()->startOfMonth();
@@ -45,6 +52,26 @@ class PeriodCharge
         }
 
         return $this->roundMoney($exact);
+    }
+
+    /**
+     * 结束日正好是开始日往后推整月再减一天时，返回整月数。
+     */
+    private function wholeMonths(Carbon $start, Carbon $end): ?int
+    {
+        for ($months = 1; $months <= 240; $months++) {
+            $periodEnd = $start->copy()->addMonthsNoOverflow($months)->subDay();
+
+            if ($periodEnd->equalTo($end)) {
+                return $months;
+            }
+
+            if ($periodEnd->greaterThan($end)) {
+                return null;
+            }
+        }
+
+        return null;
     }
 
     /**

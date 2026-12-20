@@ -16,7 +16,7 @@ class AdminPageTest extends TestCase
         $this->assertSame(1, preg_match('/<thead[\s\S]*?<\/thead>/', $houses->getContent(), $houseHead));
         $this->assertStringNotContainsString('楼层', $houseHead[0]);
         $this->assertStringContainsString('管理区', $houseHead[0]);
-        $houses->assertSeeInOrder(['管理区', '楼栋', '单元', '房号', '房间代码', '客户', '电话', '面积', '储藏室号', '车位号', '入伙日期', '有效期', '电表底数', '水表底数', '状态']);
+        $houses->assertSeeInOrder(['管理区', '楼栋', '单元', '房号', '房间代码', '客户', '电话', '面积', '储藏室号', '车位号', '入伙日期', '有效期', '电表底数', '水表底数', '今年最近电表数', '今年最近水表数', '状态']);
         $this->get('/admin/houses/create')->assertOk()->assertSee('房屋信息')->assertDontSee('编辑房屋');
         $this->get('/admin/vehicles')->assertOk()->assertSee('车辆列表')->assertSee('编辑车辆')->assertSee('导入 Excel')->assertDontSee('车辆信息');
         $this->get('/admin/vehicles/create')->assertOk()->assertSee('车辆信息')->assertDontSee('编辑车辆');

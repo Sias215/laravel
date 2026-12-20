@@ -22,6 +22,8 @@ CREATE TABLE `houses` (
   `valid_until` date DEFAULT NULL COMMENT '有效期',
   `electric_meter` decimal(10,2) DEFAULT NULL COMMENT '电表底数',
   `water_meter` decimal(10,2) DEFAULT NULL COMMENT '水表底数',
+  `latest_electric_meter` decimal(10,2) DEFAULT NULL COMMENT '今年最近电表数',
+  `latest_water_meter` decimal(10,2) DEFAULT NULL COMMENT '今年最近水表数',
   `house_type` varchar(30) NOT NULL DEFAULT '' COMMENT '户型',
   `storage_room_no` varchar(50) DEFAULT NULL COMMENT '储藏室号',
   `parking_space_no` varchar(50) DEFAULT NULL COMMENT '车位号',
@@ -61,6 +63,8 @@ class House extends Model
         'valid_until',
         'electric_meter',
         'water_meter',
+        'latest_electric_meter',
+        'latest_water_meter',
         'house_type',
         'storage_room_no',
         'parking_space_no',
@@ -80,6 +84,8 @@ class House extends Model
             'valid_until' => 'date:Y-m-d',
             'electric_meter' => 'decimal:2',
             'water_meter' => 'decimal:2',
+            'latest_electric_meter' => 'decimal:2',
+            'latest_water_meter' => 'decimal:2',
             'status' => 'integer',
         ];
     }

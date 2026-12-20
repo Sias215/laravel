@@ -189,7 +189,7 @@
     function housePayload(form) {
         const body = formData(form);
         ['building_id', 'floor', 'status'].forEach((key) => { body[key] = Number(body[key]); });
-        ['area', 'electric_meter', 'water_meter'].forEach((key) => {
+        ['area', 'electric_meter', 'water_meter', 'latest_electric_meter', 'latest_water_meter'].forEach((key) => {
             body[key] = body[key] === '' ? null : Number(body[key]);
         });
         ['community_code', 'room_code', 'owner_name', 'owner_phone', 'move_in_date', 'valid_until', 'house_type', 'storage_room_no', 'parking_space_no'].forEach((key) => {
@@ -267,10 +267,12 @@
                     <td>${textOrDash(item.valid_until)}</td>
                     <td>${textOrDash(item.electric_meter)}</td>
                     <td>${textOrDash(item.water_meter)}</td>
+                    <td>${textOrDash(item.latest_electric_meter)}</td>
+                    <td>${textOrDash(item.latest_water_meter)}</td>
                     <td>${statusText(item.status)}</td>
                     <td>${actions('data-edit-house', item.id, 'data-delete-house', item.id, 'houses')}</td>
                 </tr>
-            `).join('') || emptyRow(16, '还没有房屋');
+            `).join('') || emptyRow(18, '还没有房屋');
             table.querySelectorAll('[data-edit-house]').forEach((button) => {
                 button.addEventListener('click', () => {
                     const item = payload.data.list.find((row) => String(row.id) === button.dataset.editHouse);
@@ -288,6 +290,8 @@
                     form.valid_until.value = item.valid_until || '';
                     form.electric_meter.value = item.electric_meter ?? '';
                     form.water_meter.value = item.water_meter ?? '';
+                    form.latest_electric_meter.value = item.latest_electric_meter ?? '';
+                    form.latest_water_meter.value = item.latest_water_meter ?? '';
                     form.house_type.value = item.house_type || '';
                     form.storage_room_no.value = item.storage_room_no || '';
                     form.parking_space_no.value = item.parking_space_no || '';

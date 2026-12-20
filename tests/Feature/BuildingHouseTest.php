@@ -153,6 +153,8 @@ class BuildingHouseTest extends TestCase
             'move_in_date' => '2015-02-09',
             'electric_meter' => 43,
             'water_meter' => 73.5,
+            'latest_electric_meter' => 120.5,
+            'latest_water_meter' => 88,
             'house_type' => '三室一厅',
             'storage_room_no' => 'C-09',
             'parking_space_no' => 'P-09',
@@ -166,7 +168,9 @@ class BuildingHouseTest extends TestCase
             ->assertJsonPath('data.owner_name', '张三,李四')
             ->assertJsonPath('data.move_in_date', '2015-02-09')
             ->assertJsonPath('data.electric_meter', '43.00')
-            ->assertJsonPath('data.water_meter', '73.50');
+            ->assertJsonPath('data.water_meter', '73.50')
+            ->assertJsonPath('data.latest_electric_meter', '120.50')
+            ->assertJsonPath('data.latest_water_meter', '88.00');
 
         $this->withToken($this->token)->getJson('/api/admin/houses?room_code=1-1-901')
             ->assertOk()
@@ -253,7 +257,9 @@ class BuildingHouseTest extends TestCase
         file_put_contents($path, $export->streamedContent());
         $sheet = IOFactory::load($path)->getActiveSheet();
         $this->assertSame('管理区', $sheet->getCell('A1')->getValue());
-        $this->assertSame('状态', $sheet->getCell('O1')->getValue());
+        $this->assertSame('今年最近电表数', $sheet->getCell('O1')->getValue());
+        $this->assertSame('今年最近水表数', $sheet->getCell('P1')->getValue());
+        $this->assertSame('状态', $sheet->getCell('Q1')->getValue());
         $this->assertSame('xh', $sheet->getCell('A2')->getValue());
         $this->assertSame('8号楼', $sheet->getCell('B2')->getValue());
         $this->assertSame('1', $sheet->getCell('C2')->getValue());
@@ -264,7 +270,7 @@ class BuildingHouseTest extends TestCase
         $this->assertSame('P-09', $sheet->getCell('J2')->getValue());
         $this->assertSame('2015-02-09', $sheet->getCell('K2')->getValue());
         $this->assertSame('2026-12-31', $sheet->getCell('L2')->getValue());
-        $this->assertSame('启用', $sheet->getCell('O2')->getValue());
+        $this->assertSame('启用', $sheet->getCell('Q2')->getValue());
         $this->assertNull($sheet->getCell('A3')->getValue());
     }
 
@@ -310,8 +316,8 @@ class BuildingHouseTest extends TestCase
         $this->assertSame(8, $house->building->total_floors);
 
         $second = $this->spreadsheet([
-            ['管理区', '楼宇代码', '单元', '房间代码', '房号', '单元', '楼层', '客户名称', '建筑面积', '联系方式', '入伙日期', '电表底数', '水表底数', '储藏室号', '车位号', '有效期'],
-            ['xh', 'xh-1', '1', '1-1-101', '101', '1', 9, '王五', 141, '13900000000', '2016-03-01', '', 12, 'C-201', '', '2027-01-15'],
+            ['管理区', '楼宇代码', '单元', '房间代码', '房号', '单元', '楼层', '客户名称', '建筑面积', '联系方式', '入伙日期', '电表底数', '水表底数', '今年最近电表数', '今年最近水表数', '储藏室号', '车位号', '有效期'],
+            ['xh', 'xh-1', '1', '1-1-101', '101', '1', 9, '王五', 141, '13900000000', '2016-03-01', '', 12, 130, 40.5, 'C-201', '', '2027-01-15'],
         ], false);
 
         $this->withToken($this->token)->post('/api/admin/houses/import', [
@@ -325,6 +331,8 @@ class BuildingHouseTest extends TestCase
         $this->assertSame('王五', $house->owner_name);
         $this->assertSame(9, $house->floor);
         $this->assertNull($house->electric_meter);
+        $this->assertSame('130.00', $house->latest_electric_meter);
+        $this->assertSame('40.50', $house->latest_water_meter);
         $this->assertSame('2016-03-01', $house->move_in_date->toDateString());
         $this->assertSame('2027-01-15', $house->valid_until->toDateString());
         $this->assertSame('', $house->house_type);

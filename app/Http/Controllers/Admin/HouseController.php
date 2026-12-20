@@ -47,6 +47,8 @@ class HouseController extends AdminController
             $house->valid_until?->toDateString() ?? '',
             $house->electric_meter ?? '',
             $house->water_meter ?? '',
+            $house->latest_electric_meter ?? '',
+            $house->latest_water_meter ?? '',
             (int) $house->status === 1 ? '启用' : '停用',
         ])->all();
 
@@ -193,6 +195,8 @@ class HouseController extends AdminController
             'valid_until' => ['nullable', 'date'],
             'electric_meter' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
             'water_meter' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
+            'latest_electric_meter' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
+            'latest_water_meter' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
             'house_type' => ['nullable', 'string', 'max:30'],
             'storage_room_no' => ['nullable', 'string', 'max:50'],
             'parking_space_no' => ['nullable', 'string', 'max:50'],
@@ -232,6 +236,10 @@ class HouseController extends AdminController
             'electric_meter.min' => '电表底数不能小于 0',
             'water_meter.numeric' => '水表底数必须是数字',
             'water_meter.min' => '水表底数不能小于 0',
+            'latest_electric_meter.numeric' => '今年最近电表数必须是数字',
+            'latest_electric_meter.min' => '今年最近电表数不能小于 0',
+            'latest_water_meter.numeric' => '今年最近水表数必须是数字',
+            'latest_water_meter.min' => '今年最近水表数不能小于 0',
             'status.in' => '状态只能是 1 或 0',
         ];
     }
@@ -256,6 +264,8 @@ class HouseController extends AdminController
             'valid_until' => $input['valid_until'] ?? null,
             'electric_meter' => $input['electric_meter'] ?? null,
             'water_meter' => $input['water_meter'] ?? null,
+            'latest_electric_meter' => $input['latest_electric_meter'] ?? null,
+            'latest_water_meter' => $input['latest_water_meter'] ?? null,
             'house_type' => $this->nullableString($input['house_type'] ?? null) ?? '',
             'storage_room_no' => $this->nullableString($input['storage_room_no'] ?? null),
             'parking_space_no' => $this->nullableString($input['parking_space_no'] ?? null),
@@ -334,6 +344,8 @@ class HouseController extends AdminController
             'valid_until',
             'electric_meter',
             'water_meter',
+            'latest_electric_meter',
+            'latest_water_meter',
             'storage_room_no',
             'parking_space_no',
         ] as $key) {

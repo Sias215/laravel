@@ -43,6 +43,6 @@ class HouseExport extends DefaultValueBinder implements FromArray, WithCustomVal
      */
     public function headings(): array
     {
-        return ['管理区', '楼栋', '单元', '房号', '房间代码', '客户', '电话', '面积', '储藏室号', '车位号', '入伙日期', '有效期', '电表底数', '水表底数', '状态'];
+        return ['管理区', '楼栋', '单元', '房号', '房间代码', '客户', '电话', '面积', '储藏室号', '车位号', '入伙日期', '有效期', '电表底数', '水表底数', '今年最近电表数', '今年最近水表数', '状态'];
     }
 }

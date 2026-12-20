@@ -128,6 +128,8 @@ class HouseImporter
         $optional = [
             'storage_room_no' => '储藏室号',
             'parking_space_no' => '车位号',
+            'latest_electric_meter' => '今年最近电表数',
+            'latest_water_meter' => '今年最近水表数',
         ];
         $columns = ['units' => []];
 
@@ -240,6 +242,14 @@ class HouseImporter
 
         if (array_key_exists('parking_space_no', $columns)) {
             $attributes['parking_space_no'] = $this->limited($this->text($line, $columns['parking_space_no']), 50, '车位号');
+        }
+
+        if (array_key_exists('latest_electric_meter', $columns)) {
+            $attributes['latest_electric_meter'] = $this->meter($this->raw($line, $columns['latest_electric_meter']), '今年最近电表数');
+        }
+
+        if (array_key_exists('latest_water_meter', $columns)) {
+            $attributes['latest_water_meter'] = $this->meter($this->raw($line, $columns['latest_water_meter']), '今年最近水表数');
         }
 
         $house = House::query()
