@@ -91,6 +91,7 @@
 
         .grid tr.data td {
             height: 22px;
+            line-height: 1.15;
         }
 
         .grid tr.sum td {
@@ -129,7 +130,7 @@
             <tr>
                 <th align="center" style="width: 16%;">收费项目</th>
                 <th align="center" style="width: 20%;">收费时段</th>
-                <th align="center" style="width: 12%;">计费用量</th>
+                <th align="center" style="width: 16%;">{{ $usageHeading }}</th>
                 <th align="center" style="width: 16%;">单价</th>
                 <th align="center" style="width: 14%;">应收金额</th>
                 <th align="center" style="width: 10%;">滞纳金</th>
@@ -141,7 +142,12 @@
                 <tr class="data">
                     <td class="item" align="center">{{ $line['name'] }}</td>
                     <td align="center">{{ $line['period'] }}</td>
-                    <td align="center">{{ $line['usage'] }}</td>
+                    <td align="center">
+                        @if (($line['readings'] ?? '') !== '')
+                            {{ $line['readings'] }}<br>
+                        @endif
+                        {{ $line['usage'] }}
+                    </td>
                     <td align="center">{{ $line['unit_price'] }}</td>
                     <td class="num" align="center">{{ $line['payable'] }}元</td>
                     <td class="num" align="center">{{ $line['late_fee'] }}</td>

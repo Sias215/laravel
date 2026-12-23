@@ -118,6 +118,7 @@ class ReceiptService
             'nameLabel' => $header['name_label'],
             'name' => $header['name'],
             'paymentMethod' => $method,
+            'usageHeading' => $this->meterReceipt($payment) ? '起止数' : '计费用量',
             'issuedOn' => $payment->paid_at->format('Y-m-d'),
             'operator' => $payment->admin?->name ?: '',
             'remark' => $payment->remark ?: '',
@@ -156,12 +157,42 @@ class ReceiptService
         return [[
             'name' => $standard?->name ?? '费用',
             'period' => $start->format('Ymd').'-'.$end->format('Ymd'),
+            'readings' => $this->meterReadings($standard, $payment->subject),
             'usage' => $usage === '' || $quantityUnit === '' ? $usage : $usage.'（'.$quantityUnit.'）',
             'unit_price' => $unitPrice === '' || $quantityUnit === '' && ! ChargeRule::periodic($method) ? $unitPrice : $unitPrice.$priceUnit,
             'payable' => $payable,
             'late_fee' => '0.00',
             'received' => $this->grouped($this->money((string) $payment->amount)),
         ]];
+    }
+
+    private function meterReceipt(Payment $payment): bool
+    {
+        $method = (string) ($payment->feeStandard?->charge_method ?? '');
+
+        return in_array($method, [FeeStandard::CHARGE_ELECTRIC, FeeStandard::CHARGE_WATER], true);
+    }
+
+    private function meterReadings(?FeeStandard $standard, mixed $subject): string
+    {
+        if ($standard === null || ! $subject instanceof \Illuminate\Database\Eloquent\Model) {
+            return '';
+        }
+
+        $rule = ChargeRule::get((string) $standard->charge_method);
+
+        if ($rule === null || $rule['previous'] === null || $rule['current'] === null) {
+            return '';
+        }
+
+        $previous = $subject->getAttribute($rule['previous']);
+        $current = $subject->getAttribute($rule['current']);
+
+        if ($previous === null || $previous === '' || $current === null || $current === '') {
+            return '';
+        }
+
+        return $this->money((string) $previous).'-'.$this->money((string) $current);
     }
 
     private function usage(?FeeStandard $standard, mixed $subject): string

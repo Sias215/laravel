@@ -24,8 +24,13 @@
                 <select class="fi-input" id="house-unit-filter">
                     <option value="">全部单元</option>
                 </select>
-                <input class="fi-input w-full sm:w-28" id="house-room-filter" placeholder="房号">
-                <input class="fi-input w-full sm:w-32" id="house-owner-filter" placeholder="业主姓名">
+                <select class="fi-input" id="house-search-field">
+                    <option value="owner_name">业主姓名</option>
+                    <option value="room_number">房号</option>
+                    <option value="parking_space_no">车位号</option>
+                    <option value="storage_room_no">储藏室号</option>
+                </select>
+                <input class="fi-input w-full sm:w-36" id="house-keyword" placeholder="业主姓名">
                 <button class="fi-btn fi-btn-gray" type="button" id="house-search">查询</button>
                 <button class="fi-btn fi-btn-gray" type="button" id="house-export">导出</button>
             </div>

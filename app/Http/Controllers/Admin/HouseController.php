@@ -310,6 +310,16 @@ class HouseController extends AdminController
             $query->where('owner_name', 'like', '%'.$this->escapeLike($ownerName).'%');
         }
 
+        if ($request->filled('parking_space_no')) {
+            $parking = trim((string) $request->input('parking_space_no'));
+            $query->where('parking_space_no', 'like', '%'.$this->escapeLike($parking).'%');
+        }
+
+        if ($request->filled('storage_room_no')) {
+            $storage = trim((string) $request->input('storage_room_no'));
+            $query->where('storage_room_no', 'like', '%'.$this->escapeLike($storage).'%');
+        }
+
         return $query
             ->join('buildings', 'buildings.id', '=', 'houses.building_id')
             ->select('houses.*')

@@ -676,7 +676,7 @@ class PaymentTest extends TestCase
             'period_end' => '2027-01-01',
         ]))->assertOk()->assertJsonPath('data.amount', '16.50');
 
-        $this->withToken($this->token)->postJson('/api/admin/payments', [
+        $created = $this->withToken($this->token)->postJson('/api/admin/payments', [
             'type' => 'house',
             'subject_id' => $house->id,
             'fee_standard_id' => $electric->id,
@@ -685,6 +685,18 @@ class PaymentTest extends TestCase
             'period_start' => '2026-01-01',
             'period_end' => '2026-01-31',
         ])->assertCreated();
+
+        $payment = Payment::query()->findOrFail($created->json('data.id'));
+        $payment->load(['admin', 'feeStandard']);
+        $payment->loadMorph('subject', [House::class => ['building']]);
+        $viewData = new \ReflectionMethod(ReceiptService::class, 'viewData');
+        $receipt = $viewData->invoke(app(ReceiptService::class), $payment, $created->json('data.receipt_no'), resource_path('fonts/NotoSansSC-Regular.ttf'));
+        $this->assertSame('起止数', $receipt['usageHeading']);
+        $this->assertSame('10.00-30.00', $receipt['lines'][0]['readings']);
+        $this->assertSame('20.00（度）', $receipt['lines'][0]['usage']);
+        $html = view('receipts.payment', $receipt)->render();
+        $this->assertStringContainsString('起止数', $html);
+        $this->assertStringContainsString('10.00-30.00', $html);
 
         $this->assertSame('2026-12-31', $house->refresh()->valid_until->toDateString());
     }

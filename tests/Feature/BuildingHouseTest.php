@@ -172,6 +172,16 @@ class BuildingHouseTest extends TestCase
             ->assertJsonPath('data.latest_electric_meter', '120.50')
             ->assertJsonPath('data.latest_water_meter', '88.00');
 
+        $this->withToken($this->token)->getJson('/api/admin/houses?parking_space_no=P-09')
+            ->assertOk()
+            ->assertJsonPath('data.pagination.total', 1)
+            ->assertJsonPath('data.list.0.id', $occupied['id']);
+
+        $this->withToken($this->token)->getJson('/api/admin/houses?storage_room_no=C-09')
+            ->assertOk()
+            ->assertJsonPath('data.pagination.total', 1)
+            ->assertJsonPath('data.list.0.id', $occupied['id']);
+
         $this->withToken($this->token)->getJson('/api/admin/houses?room_code=1-1-901')
             ->assertOk()
             ->assertJsonPath('data.pagination.total', 1)

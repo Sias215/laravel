@@ -240,12 +240,13 @@
         }
 
         function houseParams(pageNumber) {
+            const field = document.getElementById('house-search-field').value || 'owner_name';
             const params = new URLSearchParams({
                 building_id: document.getElementById('house-building-filter').value,
                 unit: document.getElementById('house-unit-filter').value,
-                room_number: document.getElementById('house-room-filter').value.trim(),
-                owner_name: document.getElementById('house-owner-filter').value.trim(),
             });
+            const keyword = document.getElementById('house-keyword').value.trim();
+            if (keyword) params.set(field, keyword);
             if (pageNumber) {
                 params.set('per_page', '15');
                 params.set('page', String(pageNumber));
@@ -334,6 +335,10 @@
 
         document.getElementById('house-building-filter').addEventListener('change', () => {
             loadUnits().catch((error) => notify(error.message, true));
+        });
+        document.getElementById('house-search-field').addEventListener('change', () => {
+            const select = document.getElementById('house-search-field');
+            document.getElementById('house-keyword').placeholder = select.options[select.selectedIndex].text;
         });
         document.getElementById('house-search').addEventListener('click', () => load(1));
         document.getElementById('house-export').addEventListener('click', async () => {
