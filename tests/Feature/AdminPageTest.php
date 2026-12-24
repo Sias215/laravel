@@ -28,7 +28,7 @@ class AdminPageTest extends TestCase
         $payments = $this->get('/admin/payments')->assertOk()->assertSee('门面房')->assertSee('车位')->assertSee('应收金额')->assertSee('可以直接修改')->assertSee('客服微信')->assertSee('刷卡')->assertSee('公户')->assertSee('收据预览')->assertSee('预览收据')->assertSee('房间代码')->assertSee('收费开始')->assertSee('收费结束');
         $this->assertStringContainsString('id="pay-payable" type="number"', $payments->getContent());
         $this->assertStringNotContainsString('id="pay-payable" type="text" readonly', $payments->getContent());
-        $this->get('/admin/arrears')->assertOk()->assertSee('欠费查询');
+        $this->get('/admin/arrears')->assertOk()->assertSee('欠费查询')->assertSee('水电费');
         $this->get('/admin/accounts')->assertOk()->assertSee('账户管理')->assertSee('新增账户')->assertSee('重置密码');
         $this->get('/admin/roles')->assertOk()->assertSee('角色权限')->assertSee('新增角色');
         $this->get('/admin/operation-logs')->assertOk()->assertSee('操作日志')->assertSee('查询不会写入日志')->assertSee('打印');

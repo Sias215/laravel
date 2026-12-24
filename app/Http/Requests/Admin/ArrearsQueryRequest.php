@@ -27,6 +27,7 @@ class ArrearsQueryRequest extends FormRequest
                 FeeStandard::TYPE_HOUSE,
                 FeeStandard::TYPE_VEHICLE,
                 FeeStandard::TYPE_STOREFRONT,
+                'utility',
             ])],
             'unpaid_only' => ['sometimes', 'boolean'],
             'page' => ['sometimes', 'integer', 'min:1'],
@@ -55,7 +56,7 @@ class ArrearsQueryRequest extends FormRequest
     {
         return [
             'building_id.exists' => '楼栋不存在',
-            'type.in' => '类型只能是房屋、车辆或门面房',
+            'type.in' => '类型只能是房屋、车辆、门面房或水电费',
             'unpaid_only.boolean' => '仅显示未缴费只能是是或否',
         ];
     }

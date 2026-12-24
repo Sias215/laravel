@@ -100,6 +100,72 @@ class ArrearsTest extends TestCase
         $this->assertNotNull($second->id);
     }
 
+    public function test_utility_arrears_follow_unpaid_meter_fees(): void
+    {
+        $building = Building::query()->create(['name' => '1号楼', 'total_floors' => 6, 'status' => 1]);
+        $unpaid = $this->house($building->id, '101', '张三', now('Asia/Shanghai')->toDateString());
+        $unpaid->update([
+            'electric_meter' => 10,
+            'latest_electric_meter' => 30,
+            'water_meter' => 4,
+            'latest_water_meter' => 9.5,
+        ]);
+        $paid = $this->house($building->id, '102', '李四', now('Asia/Shanghai')->toDateString());
+        $paid->update([
+            'electric_meter' => 1,
+            'latest_electric_meter' => 3,
+            'water_meter' => 1,
+            'latest_water_meter' => 2,
+        ]);
+        $this->house($building->id, '103', '王五', null);
+        $electric = FeeStandard::query()->create([
+            'name' => '住宅电费',
+            'type' => FeeStandard::TYPE_HOUSE,
+            'charge_method' => FeeStandard::CHARGE_ELECTRIC,
+            'unit_price' => 0.5,
+            'cycle' => FeeStandard::CYCLE_MONTH,
+            'status' => 1,
+        ]);
+        FeeStandard::query()->create([
+            'name' => '住宅水费',
+            'type' => FeeStandard::TYPE_HOUSE,
+            'charge_method' => FeeStandard::CHARGE_WATER,
+            'unit_price' => 3,
+            'cycle' => FeeStandard::CYCLE_MONTH,
+            'status' => 1,
+        ]);
+
+        $this->withToken($this->token)->postJson('/api/admin/payments', [
+            'type' => 'house',
+            'subject_id' => $paid->id,
+            'fee_standard_id' => $electric->id,
+            'amount' => 1,
+            'payment_method' => 'cash',
+            'period_start' => '2026-12-01',
+            'period_end' => '2026-12-31',
+        ])->assertCreated();
+
+        $this->withToken($this->token)->getJson('/api/admin/bills/arrears?type=utility&unpaid_only=1&per_page=10')
+            ->assertOk()
+            ->assertJsonPath('data.pagination.total', 2)
+            ->assertJsonPath('data.list.0.subject_label', '1号楼-1-101')
+            ->assertJsonPath('data.list.0.fee_name', '住宅电费、住宅水费')
+            ->assertJsonPath('data.list.0.amount', '26.50')
+            ->assertJsonPath('data.list.1.subject_label', '1号楼-1-102')
+            ->assertJsonPath('data.list.1.fee_name', '住宅水费')
+            ->assertJsonPath('data.list.1.amount', '3.00');
+
+        $this->withToken($this->token)->getJson('/api/admin/bills/arrears?type=utility&unpaid_only=0&per_page=10')
+            ->assertOk()
+            ->assertJsonPath('data.pagination.total', 2)
+            ->assertJsonPath('data.list.1.fee_name', '住宅电费、住宅水费')
+            ->assertJsonPath('data.list.1.amount', '4.00');
+
+        $this->withToken($this->token)->getJson('/api/admin/bills/arrears?type=factory')
+            ->assertStatus(422)
+            ->assertJsonPath('message', '类型只能是房屋、车辆、门面房或水电费');
+    }
+
     private function house(int $buildingId, string $roomNumber, string $owner, ?string $validUntil, int $status = 1): House
     {
         return House::query()->create([

@@ -18,6 +18,7 @@
                     <option value="house">房屋</option>
                     <option value="vehicle">车辆</option>
                     <option value="storefront">门面房</option>
+                    <option value="utility">水电费</option>
                 </select>
                 <label class="fi-check"><input id="arrears-unpaid" type="checkbox" checked> 仅未缴费</label>
                 <button class="fi-btn fi-btn-primary" type="button" id="arrears-search">查询</button>

@@ -17,17 +17,26 @@ use Illuminate\Support\Facades\DB;
 
 class ArrearsQuery
 {
-    public function __construct(private readonly PeriodCharge $charges) {}
+    public function __construct(
+        private readonly PeriodCharge $charges,
+        private readonly FeeCoverage $coverage,
+    ) {}
 
     /**
      * @param  array{building_id: int|null, type: string|null, unpaid_only: bool}  $filters
      */
     public function paginate(array $filters, int $perPage): LengthAwarePaginator
     {
-        $page = $this->base($filters)->paginate($perPage);
-        $page->setCollection($this->presentMany($page->getCollection()));
+        $rows = $this->rows($filters);
+        $page = LengthAwarePaginator::resolveCurrentPage();
 
-        return $page;
+        return new LengthAwarePaginator(
+            $rows->forPage($page, $perPage)->values(),
+            $rows->count(),
+            $perPage,
+            $page,
+            ['path' => LengthAwarePaginator::resolveCurrentPath()],
+        );
     }
 
     /**
@@ -36,7 +45,17 @@ class ArrearsQuery
      */
     public function rows(array $filters): Collection
     {
-        return $this->presentMany($this->base($filters)->get());
+        $rows = collect();
+
+        if ($filters['type'] !== 'utility') {
+            $rows = $rows->concat($this->presentMany($this->base($filters)->get()));
+        }
+
+        if ($filters['type'] === null || $filters['type'] === 'utility') {
+            $rows = $rows->concat($this->utilityRows($filters));
+        }
+
+        return $rows->values();
     }
 
     /**
@@ -147,6 +166,79 @@ class ArrearsQuery
                 'overdue_days' => ChargeSubject::overdueDays($validUntil, $today),
             ];
         })->values();
+    }
+
+    /**
+     * 水电费按是否已缴该收费标准判断。仅未缴费时，已缴过的电费或水费不计入。
+     *
+     * @param  array{building_id: int|null, type: string|null, unpaid_only: bool}  $filters
+     * @return Collection<int, array{subject_type: string, subject_label: string, owner_name: string, fee_name: string, amount: string, valid_until: ?string, overdue_days: ?int}>
+     */
+    private function utilityRows(array $filters): Collection
+    {
+        $standards = FeeStandard::query()
+            ->where('status', 1)
+            ->where('type', FeeStandard::TYPE_HOUSE)
+            ->whereIn('charge_method', [FeeStandard::CHARGE_ELECTRIC, FeeStandard::CHARGE_WATER])
+            ->orderBy('id')
+            ->get();
+
+        if ($standards->isEmpty()) {
+            return collect();
+        }
+
+        $houses = House::query()->with('building')->where('status', 1)->orderBy('id');
+
+        if ($filters['building_id'] !== null) {
+            $houses->where('building_id', $filters['building_id']);
+        }
+
+        $paid = [];
+
+        if ($filters['unpaid_only']) {
+            foreach ($standards as $standard) {
+                $paid[$standard->id] = $this->coverage->paidSubjectIds($standard, null, null);
+            }
+        }
+
+        $today = now('Asia/Shanghai')->toDateString();
+
+        return $houses->get()->map(function (House $house) use ($standards, $paid, $filters, $today): ?array {
+            $names = [];
+            $amount = '0.00';
+
+            foreach ($standards as $standard) {
+                if ($filters['unpaid_only'] && in_array((int) $house->id, $paid[$standard->id] ?? [], true)) {
+                    continue;
+                }
+
+                $fee = $this->charges->fullMonth($standard, $house);
+
+                if ($fee === null) {
+                    continue;
+                }
+
+                $names[] = $standard->name;
+                $amount = Decimal::add($amount, $fee, 2);
+            }
+
+            if ($names === []) {
+                return null;
+            }
+
+            $summary = ChargeSubject::summary(FeeStandard::TYPE_HOUSE, $house);
+            $validUntil = ChargeSubject::readValidity($house);
+
+            return [
+                'subject_type' => $summary['subject_type'],
+                'subject_label' => $summary['subject_label'],
+                'owner_name' => $summary['name'],
+                'fee_name' => implode('、', $names),
+                'amount' => $amount,
+                'valid_until' => $validUntil,
+                'overdue_days' => ChargeSubject::overdueDays($validUntil, $today),
+            ];
+        })->filter()->values();
     }
 
     /**
